@@ -538,6 +538,9 @@ local function build()
     end)
 end
 
+-- objet verrouille ou deverrouille dans les sacs : cadenas a jour
+ns.BankRefresh = function() updateAll() end
+
 -- les sacs ont change de recherche : on suit
 function ns.BankSearchChanged(text)
     if not search then return end

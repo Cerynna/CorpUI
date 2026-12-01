@@ -5,7 +5,10 @@
                          securise type "item", marche aussi en combat
       clic gauche      : prendre / poser (aussi en combat : jeter un objet)
       Maj + clic       : lien dans le chat
-      Ctrl + clic      : cabine d essayage
+      Ctrl + clic gauche : verrouiller / deverrouiller l objet (cadenas) :
+                         chez le marchand ou a l HV, il n est ni vendu au
+                         clic droit ni pris au curseur (ns.ItemLocked)
+      Ctrl + clic droit : cabine d essayage
       glisser-deposer  : ranger (aussi en combat)
     Recherche (les objets qui ne correspondent pas s estompent), tri, or,
     places libres. Options : taille et espacement des cases, lisere de
@@ -196,8 +199,17 @@ local function updateButton(b, query, noNew)
         b.questMark:Hide()
         b.isNew = false
         b.glow:Hide()
+        b.lock:Hide()
         b.link = nil
         return false
+    end
+    -- cadenas : objet verrouille (Ctrl + clic gauche), a la taille de la case
+    if ns.ItemLocked(num(info.itemID)) then
+        local s = math.max(11, math.floor(b:GetWidth() * 0.42 + 0.5))
+        b.lock:SetSize(s, s)
+        b.lock:Show()
+    else
+        b.lock:Hide()
     end
     b.icon:SetTexture(info.iconFileID)
     b.icon:SetDesaturated(info.isLocked and true or false)
@@ -326,6 +338,58 @@ local function blizzardItemButton(bag, slot)
     if type(find) ~= "function" then return nil end
     local ok, b = pcall(find, bag, slot)
     if ok and type(b) == "table" and b.Click then return b end
+end
+
+---------------------------------------------------------------------------
+-- Objets verrouilles (Ctrl + clic gauche, ns.ItemLocked du noyau, par
+-- objet pour tout le compte). Chez le marchand ou a l HV, un objet
+-- verrouille n est pas vendu au clic droit, ni pris au curseur (pose sur
+-- le marchand ou dans la case de vente, il partirait) : ni clic, ni
+-- glisser, ni echange avec l objet tenu, ni partage de pile.
+---------------------------------------------------------------------------
+
+local function slotItemID(btn)
+    local info = containerInfo(btn.bag, btn.slot)
+    return info and num(info.itemID)
+end
+
+local function slotLocked(btn)
+    return ns.ItemLocked(slotItemID(btn))
+end
+
+local function selling() return (contexts.merchant or contexts.auction) and true or false end
+
+-- message dans le chat, une fois par seconde au plus (clics repetes)
+local lastWarn = 0
+local function warnLocked(btn)
+    local now = GetTime()
+    if now - lastWarn < 1 then return end
+    lastWarn = now
+    local info = containerInfo(btn.bag, btn.slot)
+    local link = info and info.hyperlink
+    if issecret(link) or type(link) ~= "string" then link = "?" end
+    ns.Say(string.format(L.BAGS_LOCKED_SALE, link))
+end
+
+-- vrai (et un message) si l objet de la case ne doit pas passer au curseur
+local function saleGuard(btn)
+    if not selling() or not slotLocked(btn) then return false end
+    warnLocked(btn)
+    return true
+end
+
+-- les deux fenetres (sacs et banque) montrent les cadenas
+local function toggleLock(btn)
+    local info = containerInfo(btn.bag, btn.slot)
+    local id = info and num(info.itemID)
+    if not id then return end
+    local on = not ns.ItemLocked(id)
+    ns.SetItemLocked(id, on)
+    local link = info.hyperlink
+    if issecret(link) or type(link) ~= "string" then link = "item:" .. id end
+    ns.Say(string.format(on and L.BAGS_LOCK_ON or L.BAGS_LOCK_OFF, link))
+    updateAll()
+    if ns.BankRefresh then ns.BankRefresh() end
 end
 
 ---------------------------------------------------------------------------
@@ -465,21 +529,16 @@ local function modifiedClick(self)
     if CursorHasItem and CursorHasItem() then return end
     local count, locked = info.stackCount, info.isLocked
     if issecret(count) or issecret(locked) or type(count) ~= "number" then return end
+    -- objet verrouille chez le marchand ou a l HV : pas de partage (la part
+    -- irait au curseur)
+    if count > 1 and saleGuard(self) then return end
     if count > 1 and not locked then splitDialog():Open(self, count) end
 end
 ns.BagsModifiedClick = modifiedClick
 
--- Ctrl + clic (touche "Essayer" du jeu, Ctrl par defaut) : cabine d essayage
-local function isDressUpClick()
-    if IsModifiedClick then
-        local ok, v = pcall(IsModifiedClick, "DRESSUP")
-        if ok and not issecret(v) then return v and true or false end
-    end
-    return IsControlKeyDown() and true or false
-end
-
--- l objet dans la cabine d essayage : equipement, monture ou mascotte
--- (DressUpLink du jeu les essaie tour a tour) ; rien d autre n est fait
+-- Ctrl + clic droit (Ctrl + clic gauche verrouille) : l objet dans la
+-- cabine d essayage : equipement, monture ou mascotte (DressUpLink du jeu
+-- les essaie tour a tour) ; rien d autre n est fait
 local function dressUp(btn)
     local ok, info = pcall(C_Container.GetContainerItemInfo, btn.bag, btn.slot)
     local link = (ok and type(info) == "table" and info.hyperlink) or btn.link
@@ -507,6 +566,9 @@ local function createItemButton(parent, bag, slot, secure, name, size)
         -- jamais "utiliser" (Maj + clic droit mangeait la nourriture)
         b:SetAttribute("shift-type1", "")
         b:SetAttribute("shift-type2", "")
+        -- Ctrl + clic droit : cabine d essayage seulement, jamais utiliser
+        -- ni vendre (l attribut avec le modificateur passe avant type2)
+        b:SetAttribute("ctrl-type2", "")
     else
         b:RegisterForClicks("AnyUp")
     end
@@ -547,6 +609,13 @@ local function createItemButton(parent, bag, slot, secure, name, size)
     pcall(b.glow.SetBlendMode, b.glow, "ADD")
     b.glow:Hide()
     b.isNew = false
+    -- cadenas en haut a droite : objet verrouille (taille : updateButton)
+    b.lock = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.lock:SetPoint("TOPRIGHT", 1, 1)
+    b.lock:SetSize(14, 14)
+    b.lock:SetTexture(ns.MEDIA .. "lock")
+    b.lock:SetVertexColor(ns.COLORS.gold[1], ns.COLORS.gold[2], ns.COLORS.gold[3])
+    b.lock:Hide()
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.2)
@@ -573,6 +642,13 @@ local function createItemButton(parent, bag, slot, secure, name, size)
             -- etait bloque, "desactiver ou ignorer"). Hors PNJ : utiliser.
             if button == "RightButton" then
                 local npc = atNPC()
+                -- objet verrouille chez le marchand ou a l HV : aucune action
+                if npc and selling() and slotLocked(self) then
+                    self:SetAttribute("type2", "")
+                    self:SetAttribute("clickbutton2", nil)
+                    self.viaBlizzard, self.secureUse = false, false
+                    return
+                end
                 local target = npc and blizzardItemButton(self.bag, self.slot) or nil
                 self.viaBlizzard = target ~= nil
                 if target then
@@ -604,10 +680,19 @@ local function createItemButton(parent, bag, slot, secure, name, size)
                 self:SetAttribute("type1", nil)
             end
         end)
+        -- apres une vente (marchand, HV) par le bouton du jeu : le clic droit
+        -- redevient neutre. En combat, ou PreClick ne peut rien changer,
+        -- l action laissee la ne vendra pas un objet verrouille arrive
+        -- depuis dans cette case.
+        b:SetScript("PostClick", function(self, button)
+            if button ~= "RightButton" or not self.viaBlizzard or InCombatLockdown() or not selling() then return end
+            self:SetAttribute("type2", "")
+            self:SetAttribute("clickbutton2", nil)
+        end)
     end
 
     -- clic gauche (insecure, combat compris) : prendre/poser ; Maj : lien ou
-    -- partage ; Ctrl : cabine d essayage
+    -- partage ; Ctrl : verrouiller (gauche), cabine d essayage (droit)
     b:HookScript("OnClick", function(self, button, down)
         if IsShiftKeyDown() and (button == "LeftButton" or button == "RightButton") then
             -- une seule fois par clic (au relachement)
@@ -622,15 +707,29 @@ local function createItemButton(parent, bag, slot, secure, name, size)
             if not down then self.targeting = nil end
             return
         end
-        -- Ctrl + clic gauche : essayer l objet, sans le prendre
-        if button == "LeftButton" and isDressUpClick() then
-            if not down then dressUp(self) end
-            return
+        -- Ctrl + clic droit : essayer l objet, sans l utiliser ni le vendre ;
+        -- Ctrl + clic gauche : le verrouiller / deverrouiller (un objet tenu
+        -- au curseur se pose comme d habitude)
+        if IsControlKeyDown() then
+            if button == "RightButton" then
+                if not down then dressUp(self) end
+                return
+            end
+            if button == "LeftButton" and not (CursorHasItem and CursorHasItem()) then
+                if not down then toggleLock(self) end
+                return
+            end
         end
         if button == "LeftButton" and not down then self.targeting = nil end
         -- clic droit : sacs chez un PNJ (sinon l action securisee s en
         -- charge) ; banque : toujours (ranger dans les sacs)
         if button == "RightButton" then
+            -- objet verrouille chez le marchand ou a l HV : ni vendu ni mis
+            -- en vente (en combat aussi)
+            if selling() and slotLocked(self) then
+                if not down then warnLocked(self) end
+                return
+            end
             if down or self.viaBlizzard then return end
             if contexts.auction and self.secure then
                 -- bouton du jeu introuvable : l objet passe au curseur, a
@@ -646,6 +745,9 @@ local function createItemButton(parent, bag, slot, secure, name, size)
         -- boite a copier (ID, nom). Prendre, poser, glisser : aussi en combat,
         -- comme les sacs du jeu (PickupContainerItem n est pas protegee) ; on
         -- peut donc jeter un objet en combat (le poser hors des fenetres)
+        -- objet verrouille chez le marchand ou a l HV : il reste dans sa case
+        -- (pris ou echange avec l objet tenu, il finirait au curseur)
+        if saleGuard(self) then return end
         local now = GetTime()
         local double = self.lastLeft and now - self.lastLeft < 0.4
         self.lastLeft = (not double) and now or nil
@@ -653,15 +755,21 @@ local function createItemButton(parent, bag, slot, secure, name, size)
         if double and not (CursorHasItem and CursorHasItem()) then copyItem(self) end
     end)
     b:SetScript("OnDragStart", function(self)
+        if saleGuard(self) then return end
         pcall(C_Container.PickupContainerItem, self.bag, self.slot)
     end)
     b:SetScript("OnReceiveDrag", function(self)
+        if saleGuard(self) then return end
         pcall(C_Container.PickupContainerItem, self.bag, self.slot)
     end)
     b:SetScript("OnEnter", function(self)
         if self.isNew then clearNew(self) end
         local t = ns.Tooltip(self, self.tipAnchor or "ANCHOR_LEFT")
         if not pcall(t.SetBagItem, t, self.bag, self.slot) or not self.link then t:Hide() return end
+        if slotLocked(self) then
+            local C = ns.COLORS.gold
+            t:AddLine(L.BAGS_LOCKED_TIP, C[1], C[2], C[3], true)
+        end
         t:Show()
     end)
     b:SetScript("OnLeave", ns.HideTooltip)

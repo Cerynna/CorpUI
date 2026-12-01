@@ -2,7 +2,8 @@
     CorpUI - module Marchand
     A l ouverture d un marchand :
       - reparation automatique de tout l equipement (si on a l or)
-      - vente automatique des objets gris (qualite "mediocre")
+      - vente automatique des objets gris (qualite "mediocre"), sauf ceux
+        verrouilles dans les sacs (Ctrl + clic gauche, ns.ItemLocked)
     La vente se fait par petits paquets : le serveur refuse les ventes
     trop rapprochees. Elle s arrete des que le marchand est ferme.
     Le panneau porte aussi la section des reactifs (Reactifs.lua).
@@ -53,7 +54,7 @@ local function sellBatch()
         if not item then break end
         -- la case peut avoir change depuis le releve
         local id, count, link, quality = ns.BagItem(item.bag, item.slot)
-        if id == item.id and quality == 0 then
+        if id == item.id and quality == 0 and not ns.ItemLocked(id) then
             ns.UseBagItem(item.bag, item.slot)
             soldCount = soldCount + 1
             soldValue = soldValue + sellPrice(link) * (count or 1)
@@ -72,7 +73,7 @@ local function sellGrey()
     for bag = 0, (NUM_BAG_SLOTS or 4) do
         for slot = 1, ns.BagSlots(bag) do
             local id, _, link, quality, noValue = ns.BagItem(bag, slot)
-            if id and quality == 0 and not noValue and sellPrice(link) > 0 then
+            if id and quality == 0 and not noValue and sellPrice(link) > 0 and not ns.ItemLocked(id) then
                 table.insert(queue, { bag = bag, slot = slot, id = id })
             end
         end

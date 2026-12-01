@@ -390,6 +390,24 @@ function ns.UseBagItem(bag, slot)
     if fn then pcall(fn, bag, slot) end
 end
 
+-- Objets verrouilles (Sacs : Ctrl + clic gauche) : CorpUI ne les vend
+-- jamais (clic droit chez le marchand ou a l HV, vente des objets gris).
+-- Par objet (itemID) et pour tout le compte, hors profils : un objet
+-- envoye a un autre personnage reste verrouille. CorpUIDB.lockedItems.
+function ns.ItemLocked(id)
+    if issecret(id) or type(id) ~= "number" then return false end
+    local root = ns.root or (type(CorpUIDB) == "table" and CorpUIDB) or nil
+    local t = root and root.lockedItems
+    return type(t) == "table" and t[id] == true
+end
+
+function ns.SetItemLocked(id, on)
+    if issecret(id) or type(id) ~= "number" then return end
+    local root = ns.InitRoot()
+    if type(root.lockedItems) ~= "table" then root.lockedItems = {} end
+    root.lockedItems[id] = on and true or nil
+end
+
 -- Marchand ouvert : prix, taille du lot, stock (-1 : illimite, 0 : epuise),
 -- cout etendu (jetons, objets, monnaie) et "achetable" d un objet. API
 -- moderne (C_MerchantFrame.GetItemInfo, une table) sinon l ancienne
