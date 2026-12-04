@@ -13,6 +13,7 @@
     Recherche (les objets qui ne correspondent pas s estompent), tri, or,
     places libres. Options : taille et espacement des cases, lisere de
     qualite, objets de quete, nouveaux objets surlignes, niveau d objet,
+    icone de l ensemble d equipement (gestionnaire du jeu, coin bas gauche),
     regroupement par type (affichage seulement : chaque bouton reste lie a
     son sac et a sa place reels ; la disposition ne change que hors combat).
 
@@ -130,6 +131,61 @@ local function isNewItem(bag, slot)
     return ok and not issecret(v) and v and true or false
 end
 
+-- Ensembles d equipement (gestionnaire d equipement du jeu, fiche perso) :
+-- nom et icone de chacun, relus a EQUIPMENT_SETS_CHANGED. Liste vide (pas
+-- encore recue du serveur) : relue toutes les 5 s au plus.
+local equipSets, equipSetsAt = nil, 0
+local SET_FALLBACK = ns.MEDIA .. "menu_character"
+local function readEquipSets()
+    local E = C_EquipmentSet
+    local list = {}
+    if E and E.GetEquipmentSetIDs and E.GetEquipmentSetInfo then
+        local ok, ids = pcall(E.GetEquipmentSetIDs)
+        if ok and type(ids) == "table" then
+            for _, id in ipairs(ids) do
+                local ok2, name, icon = pcall(E.GetEquipmentSetInfo, id)
+                if ok2 and type(name) == "string" and not issecret(name) and name ~= ""
+                    and icon ~= nil and not issecret(icon) then
+                    list[#list + 1] = { name = name, icon = icon }
+                end
+            end
+        end
+    end
+    equipSets, equipSetsAt = list, GetTime()
+    return list
+end
+
+-- icone de l ensemble de la case (le premier que le jeu cite), sinon nil.
+-- Le jeu donne les noms des ensembles separes par des virgules : un nom
+-- est reconnu entier (debut ou virgule avant, fin ou virgule apres).
+local function equipSetIcon(bag, slot)
+    local fn = C_Container and C_Container.GetContainerItemEquipmentSetInfo
+    if not fn then return nil end
+    local ok, inSet, names = pcall(fn, bag, slot)
+    if not ok or issecret(inSet) or not inSet then return nil end
+    local sets = equipSets
+    if not sets or (#sets == 0 and GetTime() - equipSetsAt > 5) then sets = readEquipSets() end
+    if issecret(names) or type(names) ~= "string" then names = "" end
+    local best, at, loose, looseAt
+    for _, s in ipairs(sets) do
+        local from = 1
+        while true do
+            local a, z = names:find(s.name, from, true)
+            if not a then break end
+            if not looseAt or a < looseAt then loose, looseAt = s.icon, a end
+            local head = a == 1 or names:sub(1, a - 1):match(",%s*$") ~= nil
+            local tail = z == #names or names:sub(z + 1, z + 1) == ","
+            if head and tail then
+                if not at or a < at then best, at = s.icon, a end
+                break
+            end
+            from = a + 1
+        end
+    end
+    -- dans un ensemble mais aucun nom reconnu : icone generique
+    return best or loose or SET_FALLBACK
+end
+
 local function clearNew(b)
     if b.isNew and C_NewItems and C_NewItems.RemoveNewItem then
         pcall(C_NewItems.RemoveNewItem, b.bag, b.slot)
@@ -200,8 +256,22 @@ local function updateButton(b, query, noNew)
         b.isNew = false
         b.glow:Hide()
         b.lock:Hide()
+        b.setIcon:Hide()
+        b.setEdge:Hide()
         b.link = nil
         return false
+    end
+    -- icone de l ensemble d equipement (option), a la taille de la case
+    local setTex = db.setIcon and equipSetIcon(b.bag, b.slot)
+    if setTex then
+        local s = math.max(10, math.floor(b:GetWidth() * 0.38 + 0.5))
+        b.setIcon:SetSize(s, s)
+        b.setIcon:SetTexture(setTex)
+        b.setIcon:Show()
+        b.setEdge:Show()
+    else
+        b.setIcon:Hide()
+        b.setEdge:Hide()
     end
     -- cadenas : objet verrouille (Ctrl + clic gauche), a la taille de la case
     if ns.ItemLocked(num(info.itemID)) then
@@ -616,6 +686,18 @@ local function createItemButton(parent, bag, slot, secure, name, size)
     b.lock:SetTexture(ns.MEDIA .. "lock")
     b.lock:SetVertexColor(ns.COLORS.gold[1], ns.COLORS.gold[2], ns.COLORS.gold[3])
     b.lock:Hide()
+    -- icone de l ensemble d equipement en bas a gauche, sur un fond noir
+    -- d 1 px (taille : updateButton)
+    b.setIcon = b:CreateTexture(nil, "OVERLAY", nil, 3)
+    b.setIcon:SetPoint("BOTTOMLEFT", 3, 3)
+    b.setIcon:SetSize(14, 14)
+    b.setIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.setIcon:Hide()
+    b.setEdge = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.setEdge:SetPoint("TOPLEFT", b.setIcon, "TOPLEFT", -1, 1)
+    b.setEdge:SetPoint("BOTTOMRIGHT", b.setIcon, "BOTTOMRIGHT", 1, -1)
+    b.setEdge:SetColorTexture(0, 0, 0, 1)
+    b.setEdge:Hide()
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.2)
@@ -1276,6 +1358,11 @@ local function buildWindow()
     form:Check(L.BAGS_OPT_QUEST, function() return db.questBorder end, display("questBorder"))
     form:Check(L.BAGS_OPT_NEW, function() return db.newGlow end, display("newGlow"))
     form:Check(L.BAGS_OPT_ILVL, function() return db.itemLevel end, display("itemLevel"))
+    form:Check(L.BAGS_OPT_SETICON, function() return db.setIcon end, function(v)
+        db.setIcon = v
+        updateAll()
+        if ns.BankRefresh then ns.BankRefresh() end
+    end)
     -- regroupement : change la disposition, donc hors combat (sinon applique
     -- a la sortie du combat)
     form:Check(L.BAGS_OPT_GROUP, function() return db.groupByType end, function(v)
@@ -1336,7 +1423,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         db.size = db.size or 36
         db.spacing = db.spacing or 4
         for key, v in pairs({ qualityBorder = true, qualityLow = false, questBorder = true, newGlow = true,
-                              itemLevel = true, groupByType = false }) do
+                              itemLevel = true, groupByType = false, setIcon = true }) do
             if db[key] == nil then db[key] = v end
         end
         build()
@@ -1365,6 +1452,11 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         elseif a2 == nil then
             updateAll()
         end
+    elseif event == "EQUIPMENT_SETS_CHANGED" then
+        -- ensemble cree, renomme, change d icone ou d objets : icones a jour
+        equipSets = nil
+        updateAll()
+        if ns.BankRefresh then ns.BankRefresh() end
     elseif event == "BAG_UPDATE_COOLDOWN" then
         updateCooldowns()
     elseif event == "PLAYER_MONEY" then
@@ -1384,7 +1476,8 @@ end)
 for _, e in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
                      "PLAYER_MONEY", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "MERCHANT_SHOW",
                      "MERCHANT_CLOSED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
-                     "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "TRADE_SHOW", "TRADE_CLOSED" }) do
+                     "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
+                     "EQUIPMENT_SETS_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 
