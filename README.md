@@ -68,7 +68,7 @@ CorpUI remplace l'interface du jeu par un ensemble de modules cohérents, du cad
 | **Invitations** | Invite automatiquement les joueurs qui envoient un mot clé (`+1`). | `/corp inv` |
 | **Couches** | Affiche ta couche (layer) et en change : un membre de la guilde qui a CorpUI t'invite, sinon une demande publique est prête à envoyer ; accueille aussi ceux qui changent de couche. | `/corp couches` |
 | **Sorts au clic** | Lancer un sort en cliquant sur un cadre CorpUI. | `/corp clics` |
-| **Qui a CorpUI** | Les joueurs de ta guilde et de ton groupe qui utilisent CorpUI. | `/corp qui` |
+| **Qui a CorpUI** | Les joueurs de ta guilde et de ton groupe qui utilisent CorpUI. Quand l'un d'eux a une version plus récente, une fenêtre te le dit, avec le lien de téléchargement à copier (`/corp qui test` pour la voir). | `/corp qui` |
 
 ### Outils
 
@@ -107,7 +107,7 @@ Les mini-jeux peuvent s'ouvrir tout seuls pendant les trajets en griffon. La pag
 
 Chaque module est un addon : un module coupé (page **Modules** de `/corp`, ou liste des addons du jeu) n'est pas chargé du tout.
 
-Mise à jour : supprime les anciens dossiers `CorpUI` et `CorpUI_Xxx`, puis décompresse la nouvelle version. Tes réglages sont gardés (ils sont dans `WTF`). `/corp qui` montre la version de CorpUI des joueurs de ta guilde et de ton groupe.
+Mise à jour : supprime les anciens dossiers `CorpUI` et `CorpUI_Xxx`, puis décompresse la nouvelle version. Tes réglages sont gardés (ils sont dans `WTF`). `/corp qui` montre la version de CorpUI des joueurs de ta guilde et de ton groupe. Dès qu'un guildeux a une version plus récente que la tienne, CorpUI te prévient à la connexion par une fenêtre, jusqu'à ce que tu mettes à jour.
 
 > [!NOTE]
 > Version en cours de développement : bouton **Code** puis **Download ZIP** (ou `git clone`), puis copie les dossiers `CorpUI` et `CorpUI_*` dans `AddOns`. Pour développer, `.github\scripts\liens.ps1` (PowerShell) crée à la place des liens vers le dépôt.

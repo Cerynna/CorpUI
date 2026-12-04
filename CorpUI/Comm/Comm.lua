@@ -298,6 +298,96 @@ end
 -- encore plus recente vue plus tard previent de nouveau. Aussi a la
 -- connexion, d apres les joueurs vus les 30 derniers jours.
 local RELEASES = "https://github.com/Cerynna/CorpUI/releases/latest"
+
+-- Fenetre "nouvelle version" (04/12 : la ligne du chat passait inapercue a
+-- la connexion, les guildeux ne mettaient pas a jour) : en haut de l ecran,
+-- version sortie, la sienne, comment mettre a jour, lien a copier (clic
+-- puis Ctrl+C). Jamais en combat : montree a la sortie, cachee si un
+-- combat commence. "Plus tard" la ferme pour la session ; elle revient a
+-- la connexion suivante tant que la version est depassee.
+local noticeWin, noticeData
+local function buildNotice()
+    local C = ns.COLORS
+    local f = CreateFrame("Frame", "CorpUIUpdateNotice", UIParent, "BackdropTemplate")
+    f:SetSize(400, 204)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -150)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    ns.UI.SetBackdrop(f, 0.96)
+    ns.UI.Shadow(f, 4)
+    local head = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    head:SetPoint("TOPLEFT", 1, -1)
+    head:SetPoint("TOPRIGHT", -1, -1)
+    head:SetHeight(26)
+    ns.UI.Gradient(head, "HORIZONTAL", C.violet[1], C.violet[2], C.violet[3], 0.35, C.violet[1], C.violet[2], C.violet[3], 0.05)
+    local logo = f:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(18, 18)
+    logo:SetPoint("TOPLEFT", 6, -5)
+    logo:SetTexture(ns.LOGO)
+    local title = f:CreateFontString(nil, "OVERLAY")
+    ns.UI.HeadFont(title, 13)
+    title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
+    title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    title:SetText(L.COMM_NOTICE_TITLE)
+    -- textes ancres des deux cotes, hauteur fixe (un texte ancre par un
+    -- seul coin dans un cadre cree cache restait parfois sans place)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.text:SetPoint("TOPLEFT", 16, -40)
+    f.text:SetPoint("TOPRIGHT", -16, -40)
+    f.text:SetHeight(34)
+    f.text:SetJustifyH("LEFT")
+    f.text:SetJustifyV("TOP")
+    f.how = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.how:SetPoint("TOPLEFT", 16, -80)
+    f.how:SetPoint("TOPRIGHT", -16, -80)
+    f.how:SetHeight(42)
+    f.how:SetJustifyH("LEFT")
+    f.how:SetJustifyV("TOP")
+    f.how:SetText(L.COMM_NOTICE_HOW)
+    -- lien en lecture seule : une frappe le remet ; le clic choisit tout
+    f.link = ns.UI.EditBox(f, 368, 22)
+    f.link:SetPoint("TOPLEFT", 16, -130)
+    f.link:SetText(RELEASES)
+    f.link:SetScript("OnTextChanged", function(self, user)
+        if user then
+            self:SetText(RELEASES)
+            self:HighlightText()
+        end
+    end)
+    f.link:HookScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    f.link:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    function f:Dismiss()
+        noticeData = nil
+        self.link:ClearFocus()
+        self:Hide()
+    end
+    local close = ns.UI.Button(f, "x", 18, function() f:Dismiss() end)
+    close:SetSize(18, 18)
+    close:SetPoint("TOPRIGHT", -4, -4)
+    local copy = ns.UI.Button(f, L.COMM_NOTICE_COPY, 160, function()
+        f.link:SetFocus()
+        f.link:HighlightText()
+    end)
+    copy:SetPoint("BOTTOMLEFT", 16, 14)
+    local later = ns.UI.Button(f, L.COMM_NOTICE_LATER, 110, function() f:Dismiss() end)
+    later:SetPoint("BOTTOMRIGHT", -16, 14)
+    f:Hide()
+    return f
+end
+
+local function showNotice()
+    if not noticeData or InCombatLockdown() then return end
+    noticeWin = noticeWin or buildNotice()
+    noticeWin.text:SetText(string.format(L.COMM_NOTICE_TEXT, noticeData.v, noticeData.who, noticeData.mine))
+    noticeWin.link:SetText(RELEASES)
+    noticeWin:Show()
+end
+
 local warnedVersion
 local function warnOutdated(version, who)
     local mine = Comm.Version()
@@ -306,8 +396,18 @@ local function warnOutdated(version, who)
     warnedVersion = version
     ns.Say(string.format(L.COMM_OUTDATED, version, who and shortName(who) or "?", mine))
     ns.Chat("    " .. string.format(L.COMM_UPDATE_HINT, RELEASES))
+    noticeData = { v = version, who = who and shortName(who) or "?", mine = mine }
+    showNotice()
 end
 Comm.WarnOutdated = warnOutdated
+
+-- apercu de la fenetre (/corp qui test), avec une version fictive
+function Comm.PreviewNotice()
+    if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
+    local mine = Comm.Version()
+    noticeData = { v = mine .. "+1", who = L.COMM_NOTICE_PREVIEW, mine = mine }
+    showNotice()
+end
 
 ---------------------------------------------------------------------------
 -- Joueurs connus
@@ -807,6 +907,8 @@ local function rosterChanged()
 end
 
 local function afterCombat()
+    -- fenetre "nouvelle version" attendue pendant le combat
+    showNotice()
     if helloAfterCombat then
         local s = helloAfterCombat
         helloAfterCombat = nil
@@ -845,12 +947,18 @@ ev:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         afterCombat()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- fenetre "nouvelle version" : remontree a la sortie du combat
+        if noticeWin and noticeWin:IsShown() then
+            noticeWin.link:ClearFocus()
+            noticeWin:Hide()
+        end
     elseif event == "PLAYER_GUILD_UPDATE" or event == "GUILD_ROSTER_UPDATE" then
         guildKnown()
     end
 end)
 for _, e in ipairs({ "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "GROUP_JOINED", "GROUP_LEFT",
-                     "PLAYER_REGEN_ENABLED", "PLAYER_GUILD_UPDATE", "GUILD_ROSTER_UPDATE" }) do
+                     "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_GUILD_UPDATE", "GUILD_ROSTER_UPDATE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 
@@ -911,7 +1019,11 @@ table.insert(ns.inits, function()
     ns.RegisterModule({
         command = "qui",
         desc = function() return L.COMM_DESC end,
-        Slash = function() Comm.PrintWho() end,
+        -- /corp qui test : apercu de la fenetre "nouvelle version"
+        Slash = function(input)
+            local a = strlower(strtrim(input or ""))
+            if a == "test" or a == "apercu" then Comm.PreviewNotice() else Comm.PrintWho() end
+        end,
     })
     changed()
 end)
