@@ -13,7 +13,7 @@
     Recherche (les objets qui ne correspondent pas s estompent), tri, or,
     places libres. Options : taille et espacement des cases, lisere de
     qualite, objets de quete, nouveaux objets surlignes, niveau d objet,
-    icone de l ensemble d equipement (gestionnaire du jeu, coin bas gauche),
+    icone de l ensemble d equipement (gestionnaire du jeu, coin haut gauche),
     regroupement par type (affichage seulement : chaque bouton reste lie a
     son sac et a sa place reels ; la disposition ne change que hors combat).
 
@@ -264,7 +264,7 @@ local function updateButton(b, query, noNew)
     -- icone de l ensemble d equipement (option), a la taille de la case
     local setTex = db.setIcon and equipSetIcon(b.bag, b.slot)
     if setTex then
-        local s = math.max(10, math.floor(b:GetWidth() * 0.38 + 0.5))
+        local s = math.max(10, math.floor(b:GetWidth() * 0.36 + 0.5))
         b.setIcon:SetSize(s, s)
         b.setIcon:SetTexture(setTex)
         b.setIcon:Show()
@@ -686,10 +686,12 @@ local function createItemButton(parent, bag, slot, secure, name, size)
     b.lock:SetTexture(ns.MEDIA .. "lock")
     b.lock:SetVertexColor(ns.COLORS.gold[1], ns.COLORS.gold[2], ns.COLORS.gold[3])
     b.lock:Hide()
-    -- icone de l ensemble d equipement en bas a gauche, sur un fond noir
-    -- d 1 px (taille : updateButton)
+    -- icone de l ensemble d equipement en haut a gauche, sur un fond noir
+    -- d 1 px (taille : updateButton). Le bas est au niveau d objet ; le "!"
+    -- du meme coin ne va qu aux objets qui lancent une quete, jamais a
+    -- une piece d equipement.
     b.setIcon = b:CreateTexture(nil, "OVERLAY", nil, 3)
-    b.setIcon:SetPoint("BOTTOMLEFT", 3, 3)
+    b.setIcon:SetPoint("TOPLEFT", 3, -3)
     b.setIcon:SetSize(14, 14)
     b.setIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b.setIcon:Hide()
