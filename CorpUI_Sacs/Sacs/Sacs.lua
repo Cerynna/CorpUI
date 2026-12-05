@@ -1139,6 +1139,35 @@ end
 -- Construction
 ---------------------------------------------------------------------------
 
+-- Fenetre deplacable (sacs, banque). Elle contient des boutons securises,
+-- donc en combat le jeu refuse StartMoving, StopMovingOrSizing et SetPoint
+-- (journal : glisser lache apres l entree en combat). Un glisser ne
+-- commence que hors combat ; s il dure encore quand le combat arrive, il
+-- est fini sur PLAYER_REGEN_DISABLED, juste avant le verrouillage.
+local dragging = {}       -- cadre en cours de glisser -> fonction qui rend sa position
+local function stopDrag(f)
+    local store = dragging[f]
+    if not store then return end
+    dragging[f] = nil
+    f:StopMovingOrSizing()
+    ns.PinTop(f, store(), true)
+end
+local function makeDraggable(f, store)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self)
+        if InCombatLockdown() then return end
+        dragging[self] = store
+        self:StartMoving()
+    end)
+    f:SetScript("OnDragStop", function(self)
+        -- en combat : deja fini a l entree en combat (sinon a la sortie)
+        if InCombatLockdown() then return end
+        stopDrag(self)
+    end)
+end
+
 local function build()
     db.pos = db.pos or { point = "BOTTOMRIGHT", x = -80, y = 120 }
     frame = CreateFrame("Frame", "CorpUIBags", UIParent, "BackdropTemplate")
@@ -1146,17 +1175,7 @@ local function build()
     frame:SetSize(300, 300)
     ns.ApplyPos(frame, db.pos)
     frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        if InCombatLockdown() then return end
-        self:StartMoving()
-    end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        ns.PinTop(self, db.pos, true)
-    end)
+    makeDraggable(frame, function() return db.pos end)
     frame:Hide()
 
     dressWindow(frame, L.MOD_BAGS, 24)
@@ -1467,7 +1486,11 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if frame and frame:IsShown() then moneyText:SetText(ns.FormatMoney(GetMoney())) end
     elseif event == "UPDATE_BINDINGS" then
         if not InCombatLockdown() then applyBindings() end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- encore permis ici : le verrouillage commence juste apres
+        for f in pairs(dragging) do stopDrag(f) end
     elseif event == "PLAYER_REGEN_ENABLED" then
+        for f in pairs(dragging) do stopDrag(f) end
         if layoutPending then apply() layout() end
         if contextPending then applyContext() end
     elseif CONTEXT_EVENTS[event] then
@@ -1478,7 +1501,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     end
 end)
 for _, e in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
-                     "PLAYER_MONEY", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "MERCHANT_SHOW",
+                     "PLAYER_MONEY", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "MERCHANT_SHOW",
                      "MERCHANT_CLOSED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
                      "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
                      "EQUIPMENT_SETS_CHANGED" }) do
@@ -1516,6 +1539,8 @@ ns.BagsShared = {
     UpdateButton = updateButton,
     Section = sectionOf,
     DressWindow = dressWindow,
+    -- glisser de la fenetre, fini avant le combat (boutons securises)
+    Draggable = makeDraggable,
     ContainerInfo = containerInfo,
     Num = num,
     Query = currentQuery,
