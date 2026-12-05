@@ -1367,8 +1367,6 @@ function ns.FramesOpt.Common(parent, y)
     form:Header(L.FRAMES_COMMON_HEAD)
     form:Check(L.FRAMES_OPT_BLIZZ, function() return db.hideBlizzard end, function(v) db.hideBlizzard = v end)
     form:Check(L.FRAMES_OPT_HEAL, function() return db.healPrediction end, function(v) db.healPrediction = v end)
-    form:Check(L.FRAMES_OPT_REST, function() return db.restIcon end, function(v) db.restIcon = v end)
-    form:Check(L.FRAMES_OPT_PVP, function() return db.pvpIcon end, function(v) db.pvpIcon = v end)
     form:Columns(2)
     form:Number(L.FRAMES_SCALE, function() return db.scale end, function(v)
         db.scale = math.max(0.6, math.min(1.6, math.floor(v * 10 + 0.5) / 10))
@@ -1383,6 +1381,13 @@ end
 function ns.FramesOpt.Show(parent, y, key)
     local form = ns.UI.Form(parent, y, function() apply() end)
     form:Check(L.FRAMES_OPT_SHOW, function() return db[SHOW_KEY[key]] end, function(v) db[SHOW_KEY[key]] = v end)
+    -- pastille Zz (joueur) et embleme JcJ (joueur et cible, un seul reglage)
+    if key == "player" then
+        form:Check(L.FRAMES_OPT_REST, function() return db.restIcon end, function(v) db.restIcon = v end)
+    end
+    if key == "player" or key == "target" then
+        form:Check(L.FRAMES_OPT_PVP, function() return db.pvpIcon end, function(v) db.pvpIcon = v end)
+    end
     if key == "pet" then
         form:Check(L.FRAMES_OPT_PETMOOD, function() return db.petMood end, function(v) db.petMood = v end)
     end
