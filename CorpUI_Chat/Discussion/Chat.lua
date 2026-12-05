@@ -1553,13 +1553,14 @@ end
 local win
 
 local function buildWindow()
-    win = ns.UI.Window("CorpUIChatOptions", ns.TITLE .. " - " .. L.MOD_CHAT, nil, 440, 412)
+    win = ns.UI.Window("CorpUIChatOptions", ns.TITLE .. " - " .. L.MOD_CHAT, nil, 440, 480)
     -- chaque reglage applique lui-meme son effet : pas d onChange commun
     local form = ns.UI.Form(win, -34)
     form:Check(L.CHAT_OPT_ENABLE, function() return db.enabled end, function(v)
         db.enabled = v
         if v then scan() end
     end)
+    form:Header(L.CHAT_H_FEATURES)
     form:Check(L.CHAT_OPT_COPY, function() return db.copy end, function(v) db.copy = v end)
     form:Check(L.CHAT_OPT_URLS, function() return db.urls end, function(v) db.urls = v end)
     form:Check(L.CHAT_OPT_CORNER, function() return db.corner end, function(v) db.corner = v end)
@@ -1582,6 +1583,7 @@ local function buildWindow()
     end)
     form:Gap(4)
     -- opacite du fond : enregistree de 0 a 1, reglee en % ; heure : CVar du jeu
+    form:Header(L.CHAT_H_LOOK)
     form:Columns(2)
     form:Number(L.CHAT_ALPHA, function() return math.floor((db.alpha or 0) * 100 + 0.5) end, function(v)
         db.alpha = math.max(0, math.min(1, v / 100))
@@ -1592,6 +1594,9 @@ local function buildWindow()
     -- place laissee sous le chat (coin en bas a gauche)
     form:Number(L.CHAT_LIFT, function() return db.lift or 0 end, function(v) ns.ChatSetLift(v) end, 0, 200, 1)
     form:EndColumns()
+    form:Gap(4)
+    form:Header(L.CHAT_H_TABS)
+    form.y = form.y + 6
     -- onglets par defaut : deux clics (le premier demande confirmation), puis
     -- l interface se recharge (le jeu relit la configuration des fenetres).
     -- Bouton securise : ancre sur la fenetre seulement
