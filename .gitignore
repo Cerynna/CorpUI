@@ -6,6 +6,5 @@ desktop.ini
 *.tmp
 *.orig
 
-# donnees privees (guides sans licence, jamais publiees)
+# outils et bancs d essai prives, jamais publies
 .prive/
-CorpUI_Guide/Donnees/

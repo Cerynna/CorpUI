@@ -31,10 +31,10 @@ local LIST = {
     { key = "marchand" }, { key = "habillage" },
     { cat = "CAT_RAID" },
     { key = "buffs" }, { key = "dissipation" }, { key = "rappels" }, { key = "cd" }, { key = "note" },
-    { key = "raid" }, { key = "inv" }, { key = "couches" }, { key = "clics" },
+    { key = "raid" }, { key = "inv" }, { key = "clics" },
     { cat = "CAT_TOOLS" },
     { key = "persos" }, { key = "metiers" }, { key = "hv" }, { key = "dez" }, { key = "talents" },
-    { key = "sorts" }, { key = "guide" }, { key = "erreurs" }, { key = "jeux", label = "PAGE_GAMES", desc = "MODULES_GAMES_DESC" }, { key = "podometre" },
+    { key = "sorts" }, { key = "erreurs" }, { key = "jeux", label = "PAGE_GAMES", desc = "MODULES_GAMES_DESC" }, { key = "podometre" },
 }
 
 local ROW_H = 36

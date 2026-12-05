@@ -2563,13 +2563,16 @@ function ns.InitRoot()
     end
     -- cles abandonnees le 10/10 (un seul style, une seule disposition) :
     -- retirees de la sauvegarde et des profils ranges
-    local OLD = { "style", "styleBackup", "layoutBackup" }
-    for _, k in ipairs(OLD) do db[k] = nil end
+    -- 05/12 : modules Couches (layer) et Guide (guide) retires de CorpUI
+    local OLD = { "style", "styleBackup", "layoutBackup", "layer", "guide" }
+    local function purge(t)
+        for _, k in ipairs(OLD) do t[k] = nil end
+        if type(t.modules) == "table" then t.modules.couches, t.modules.guide = nil, nil end
+    end
+    purge(db)
     if type(db.profiles) == "table" then
         for _, p in pairs(db.profiles) do
-            if type(p) == "table" then
-                for _, k in ipairs(OLD) do p[k] = nil end
-            end
+            if type(p) == "table" then purge(p) end
         end
     end
     -- reprise de BuffForever : langue et minicarte etaient dans les buffs
@@ -2622,11 +2625,11 @@ local ADDON_OF = {
     sacs = "CorpUI_Sacs", butin = "CorpUI_Butin", fil = "CorpUI_Butin", eclats = "CorpUI_Eclats",
     marchand = "CorpUI_Marchand", reactifs = "CorpUI_Marchand", habillage = "CorpUI_Habillage",
     buffs = "CorpUI_Buffs", dissipation = "CorpUI_Dissipation", rappels = "CorpUI_Rappels", cd = "CorpUI_Recharges",
-    note = "CorpUI_Notes", raid = "CorpUI_Raid", inv = "CorpUI_Invitations", couches = "CorpUI_Couches",
+    note = "CorpUI_Notes", raid = "CorpUI_Raid", inv = "CorpUI_Invitations",
     clics = "CorpUI_Clics",
     persos = "CorpUI_Persos", metiers = "CorpUI_Metiers", hv = "CorpUI_HV", compta = "CorpUI_HV", dez = "CorpUI_HV",
     essences = "CorpUI_HV",
-    talents = "CorpUI_Talents", sorts = "CorpUI_Sorts", guide = "CorpUI_Guide", jeux = "CorpUI_Jeux", murloc = "CorpUI_Jeux",
+    talents = "CorpUI_Talents", sorts = "CorpUI_Sorts", jeux = "CorpUI_Jeux", murloc = "CorpUI_Jeux",
     minerais = "CorpUI_Jeux", podometre = "CorpUI_Jeux", eboulis = "CorpUI_Jeux",
     joaillier = "CorpUI_Jeux", siege = "CorpUI_Jeux", chats = "CorpUI_Jeux",
 }
@@ -2870,7 +2873,6 @@ local PAGES = {
     { key = "notes", cmds = { "note" } },
     { key = "raid", cmds = { "raid" } },
     { key = "inv", cmds = { "inv" } },
-    { key = "couches", cmds = { "couches" } },
     { key = "clics", cmds = { "clics" } },
     { cat = "CAT_TOOLS" },
     { key = "persos", cmds = { "persos" } },
@@ -2879,8 +2881,6 @@ local PAGES = {
     { key = "hv", cmds = { "hv", "compta", "essences" } },
     { key = "talents", cmds = { "talents" } },
     { key = "sorts", cmds = { "sorts" } },
-    -- guide de montee (CorpUI_Guide, hors paquet : sans lui, pas d onglet)
-    { key = "guide", cmds = { "guide" } },
     { key = "erreurs", cmds = { "erreurs" } },
     -- une seule carte pour tous les mini-jeux (CorpUI_Jeux/Jeux/Jeux.lua)
     { key = "jeux", label = "PAGE_GAMES", cmds = { "jeux" }, scroll = true },
