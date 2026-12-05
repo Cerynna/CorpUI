@@ -750,19 +750,19 @@ ns.AddStrings({
         RES_POS_PLATE = "on the target's nameplate",
     },
     frFR = {
-        RES_POS_PLATE = "sur la plaque de nom de la cible",
+        RES_POS_PLATE = "sur la plaque de la cible",
     },
     deDE = {
         RES_POS_PLATE = "auf der Namensplakette des Ziels",
     },
     esES = {
-        RES_POS_PLATE = "en la placa de nombre del objetivo",
+        RES_POS_PLATE = "en la placa del objetivo",
     },
     ptBR = {
-        RES_POS_PLATE = "na placa de nome do alvo",
+        RES_POS_PLATE = "na placa do alvo",
     },
     itIT = {
-        RES_POS_PLATE = "sulla barra del nome del bersaglio",
+        RES_POS_PLATE = "sulla barra del bersaglio",
     },
     ruRU = {
         RES_POS_PLATE = "на индикаторе цели",
