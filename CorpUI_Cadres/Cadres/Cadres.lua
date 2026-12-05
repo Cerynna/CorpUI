@@ -1182,6 +1182,8 @@ local function build(u, store)
         elseif event == "UNIT_FACTION" then
             updateInfo(f)
             updatePvP(f)
+            -- reaction ou monstre tape par un autre : couleur de la barre de vie
+            updateHealth(f)
         else
             updateInfo(f)
         end

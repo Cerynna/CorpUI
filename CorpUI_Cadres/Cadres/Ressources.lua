@@ -255,6 +255,15 @@ local function placeDruid()
     end
 end
 
+-- place prise sous le cadre joueur par la barre de mana du druide (en forme)
+-- : le minuteur de coups blancs se met en dessous. Meme place que la barre
+-- de sort accrochee. En unites d UIParent (la barre suit l echelle du cadre)
+function ns.DruidManaBlock()
+    if not (druidBar and druidBar.attached and druidBar:IsShown()) then return 0 end
+    local s = (druidBar:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    return ((druidBar:GetHeight() or 0) + 4) * s
+end
+
 local function placeCombo()
     local mode = placeMode()
     local key = mode:match("^(%a+)_")

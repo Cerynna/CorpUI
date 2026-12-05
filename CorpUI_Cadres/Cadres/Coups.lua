@@ -17,9 +17,10 @@
     ns.ColorOf), opacite du fond, taille et etiquettes du texte.
     Affichage : "auto" (une barre n apparait qu en frappant, en combat :
     rien pour un lanceur de sorts), "combat" (armes equipees, en combat) ou
-    "toujours". Accrochee sous le cadre joueur, sa barre de sort et les
-    totems (largeur du cadre), ou libre (poignee). Apercu complet au
-    deverrouillage. Le minuteur de Blizzard est cache (option).
+    "toujours". Accrochee sous le cadre joueur, sa barre de sort (ou la
+    mana du druide en forme) et les totems (largeur du cadre), ou libre
+    (poignee). Apercu complet au deverrouillage (minuteur active
+    seulement). Le minuteur de Blizzard est cache (option).
     Rien de protege : tout se fait aussi en combat.
 ----------------------------------------------------------------------------]]
 
@@ -147,11 +148,12 @@ end
 local function wanted()
     local list = {}
     if not db then return list end
+    -- minuteur coupe : rien, meme au deverrouillage (comme la barre de sort)
+    if not db.enabled then return list end
     if ns.moversShown then
         for _, k in ipairs(KINDS) do table.insert(list, bars[k.key]) end
         return list
     end
-    if not db.enabled then return list end
     local mh, oh, rg = speeds()
     if mh or oh or rg then
         lastHas = { main = mh ~= nil, off = oh ~= nil, ranged = rg ~= nil }
@@ -176,11 +178,15 @@ end
 local function anchorFrame()
     local pf = _G.CorpUIPlayerFrame
     if type(pf) ~= "table" or not pf.GetBottom then return nil, 0 end
-    local dy = GAP
+    -- barre de sort accrochee et mana du druide en forme : la meme place
+    -- sous le cadre (la plus haute des deux, pas la somme)
+    local block = 0
     local cb = _G.CorpUICastBarplayer
     if cb and ns.CastBarAttached and ns.CastBarAttached("player") then
-        dy = dy + (cb:GetHeight() or 0) + GAP
+        block = (cb:GetHeight() or 0) + GAP
     end
+    if ns.DruidManaBlock then block = math.max(block, ns.DruidManaBlock()) end
+    local dy = GAP + block
     if ns.TotemBarBlock then dy = dy + ns.TotemBarBlock() end
     return pf, dy
 end
@@ -334,7 +340,7 @@ local function build()
     driver:SetScript("OnUpdate", tick)
 end
 
--- poignees affichees : apercu complet (les trois barres)
+-- poignees affichees : apercu complet (les trois barres) si le minuteur est active
 local lastMovers = false
 ns.Listen(function()
     if not db or (ns.moversShown and true or false) == lastMovers then return end

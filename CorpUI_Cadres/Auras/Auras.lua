@@ -405,7 +405,12 @@ local function spellIDs(list)
     return out, any
 end
 
--- filtres par numero pour un conteneur du client (group : "target", "group"...)
+-- filtres par numero pour un conteneur du client : debuffs d allies
+-- (group : "debuffs" du joueur, "group" des cadres de groupe). Le client
+-- n y filtre par numero que les sorts "jamais secrets" ; pour les autres,
+-- une liste blanche (includeSpellIDs) lui fait rejeter TOUT debuff
+-- (AuraContainerUtil) : posee seulement si tous ses numeros sont
+-- filtrables, sinon pas de liste blanche (tout s affiche)
 function ns.AurasSpellFilter(group, base)
     local t = base or {}
     local f = db and db.filter
@@ -415,7 +420,10 @@ function ns.AurasSpellFilter(group, base)
         local ex, anyEx = spellIDs(f.black)
         if anyEx then t.excludeSpellIDs = ex end
     end
-    if mode == "white" then t.includeSpellIDs = spellIDs(f.white) end
+    if mode == "white" then
+        local inc, anyInc = spellIDs(f.white)
+        if anyInc and ns.SpellsNeverSecret and ns.SpellsNeverSecret(inc) then t.includeSpellIDs = inc end
+    end
     return t
 end
 
@@ -429,7 +437,12 @@ local function targetSpec()
             local ex, anyEx = spellIDs(f.black)
             if anyEx then t.excludeSpellIDs = ex end
         end
-        if mode == "white" then t.includeSpellIDs = spellIDs(f.white) end
+        -- liste blanche sans aucun numero (noms seulement) : rien a poser,
+        -- une table vide ferait tout rejeter
+        if mode == "white" then
+            local inc, anyInc = spellIDs(f.white)
+            if anyInc then t.includeSpellIDs = inc end
+        end
         return t
     end
     local filter = db.targetFilter
@@ -843,6 +856,8 @@ local function filterMode(form, g)
     form:Cycle(L.AURAS_FILTER_MODE, FILTER_MODES, MODE_NAMES,
         function() return db and db.filter and db.filter.mode[g] or "off" end, function(v) db.filter.mode[g] = v end)
     form:EndColumns()
+    -- ce que le client sait filtrer par numero (AurasSpellFilter, targetSpec)
+    form:Note(g == "target" and L.AURAS_FILTER_TARGET_NOTE or L.AURAS_FILTER_ALLY_NOTE)
 end
 
 local function check(form, key, text)
@@ -993,8 +1008,8 @@ function ns.FramesOpt.AuraLists(parent, y)
     hint:SetWidth(420)
     hint:SetJustifyH("LEFT")
     hint:SetText(L.AURAS_FILTER_HINT)
-    -- place reservee : 6 lignes de liste + l aide
-    return form.y - 6 * ROW - 50
+    -- place reservee : 6 lignes de liste + l aide (selon sa longueur)
+    return form.y - 6 * ROW - math.max(50, math.ceil(hint:GetStringHeight() or 0) + 12)
 end
 
 ---------------------------------------------------------------------------

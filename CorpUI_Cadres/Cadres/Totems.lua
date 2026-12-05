@@ -204,7 +204,8 @@ local function apply()
     end
     -- accrochee : pas de poignee, elle suit le cadre joueur
     if bar.mover then bar.mover:SetShown((ns.moversShown and not (db.attach and pf)) and true or false) end
-    bar:SetShown(isShaman and (db.enabled or ns.moversShown) and true or false)
+    -- barre coupee : cachee, meme au deverrouillage (sa poignee avec elle)
+    bar:SetShown(isShaman and db.enabled and true or false)
     for _, b in ipairs(buttons) do update(b) end
 end
 ns.TotemsApply = apply
@@ -215,7 +216,7 @@ function ns.TotemBarBlock()
     return (bar:GetHeight() or 0) + GAP
 end
 
--- poignees affichees : la barre se montre (cases vides comprises)
+-- poignees affichees : la barre activee se montre (cases vides comprises)
 local lastMovers = false
 ns.Listen(function()
     if not db or (ns.moversShown and true or false) == lastMovers then return end

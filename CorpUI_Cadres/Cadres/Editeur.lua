@@ -179,9 +179,9 @@ ns.RegisterModule({
             if ns.FramesDiag then ns.FramesDiag() end
             return
         end
-        -- /corp cadres raid, /corp cadres cible...
+        -- /corp cadres raid, /corp cadres cible... ("ar\195\168ne" : arene accentue, UTF-8)
         local alias = { joueur = "player", cible = "target", focalisation = "focus", familier = "pet",
-                        groupe = "party", tous = "common" }
+                        groupe = "party", tous = "common", arene = "arena", ["ar\195\168ne"] = "arena" }
         local key = alias[arg] or (arg ~= "" and arg) or nil
         ns.OpenFrames(key)
     end,

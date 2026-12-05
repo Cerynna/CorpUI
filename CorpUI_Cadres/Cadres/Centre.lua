@@ -156,7 +156,8 @@ local function apply()
     pending = false
     local on = db.enabled
     holder:SetSize(db.width, db.power and db.height or db.procSize)
-    holder:SetShown(on or ns.moversShown or false)
+    -- coupe : cache, meme au deverrouillage (sa poignee avec lui)
+    holder:SetShown(on and true or false)
     bar:SetShown(on and db.power or false)
     ns.UI.HeadFont(text, db.textSize)
     if on and db.procs and not procs and ns.NativeAuras then
@@ -175,7 +176,7 @@ local function apply()
 end
 ns.CenterApply = apply
 
--- poignees affichees : le centre se montre pour etre place
+-- poignees affichees : le centre active se montre pour etre place
 local lastMovers = false
 ns.Listen(function()
     if not db or (ns.moversShown and true or false) == lastMovers then return end

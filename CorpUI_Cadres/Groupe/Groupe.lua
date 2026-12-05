@@ -102,6 +102,8 @@ local function neverSecret(ids)
     end
     return any
 end
+-- partage : liste blanche des debuffs du joueur et du groupe (Auras.lua)
+ns.SpellsNeverSecret = neverSecret
 
 -- filtre du client pour un sort suivi : chaine, filtres par numero, et
 -- vrai si repli (debuff refuse par numero : mes debuffs sur ce membre)
@@ -1849,7 +1851,9 @@ end
 function ns.GroupRefreshAuras()
     for _, b in pairs(buttons) do
         if b.nIcons and not InCombatLockdown() then b.nIcons:Apply(iconSpec(b)) end
-        if b:IsVisible() then updateAuras(b, b:GetAttribute("unit")) end
+        -- apercu : auras fictives (fakeAuras), sans rapport avec les listes ;
+        -- updateAuras y montrerait les vraies auras du joueur
+        if b:IsVisible() and not b.fakeIndex then updateAuras(b, b:GetAttribute("unit")) end
     end
 end
 
