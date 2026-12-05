@@ -5,7 +5,7 @@ ns.AddStrings({
     enUS = {
         MOD_PLATES = "Nameplates",
         PLATES_DESC = "health bars above units: cast, your debuffs, current target",
-        PLATES_OPT_ENABLE = "CorpUI nameplates",
+        PLATES_OPT_ENABLE = "Enable CorpUI nameplates",
         PLATES_OPT_CAST = "  Cast bar",
         PLATES_OPT_DEBUFFS = "  Your debuffs on the unit",
         PLATES_OPT_PERCENT = "  Health percentage",
@@ -59,7 +59,7 @@ ns.AddStrings({
     frFR = {
         MOD_PLATES = "Plaques de nom",
         PLATES_DESC = "plaques au-dessus des unités : sort en cours, tes debuffs, cible actuelle",
-        PLATES_OPT_ENABLE = "Plaques de nom CorpUI",
+        PLATES_OPT_ENABLE = "Activer les plaques de nom de CorpUI",
         PLATES_OPT_CAST = "  Sort en cours",
         PLATES_OPT_DEBUFFS = "  Tes debuffs sur l'unité",
         PLATES_OPT_PERCENT = "  Pourcentage de vie",
@@ -113,7 +113,7 @@ ns.AddStrings({
     deDE = {
         MOD_PLATES = "Namensplaketten",
         PLATES_DESC = "Lebensbalken über Einheiten: Zauber, deine Schwächungen, aktuelles Ziel",
-        PLATES_OPT_ENABLE = "CorpUI-Namensplaketten",
+        PLATES_OPT_ENABLE = "CorpUI-Namensplaketten aktivieren",
         PLATES_OPT_CAST = "  Zauberleiste",
         PLATES_OPT_DEBUFFS = "  Deine Schwächungen auf der Einheit",
         PLATES_OPT_PERCENT = "  Lebensprozent",
@@ -167,7 +167,7 @@ ns.AddStrings({
     esES = {
         MOD_PLATES = "Placas de nombre",
         PLATES_DESC = "barras sobre las unidades: hechizo, tus perjuicios, objetivo actual",
-        PLATES_OPT_ENABLE = "Placas de nombre de CorpUI",
+        PLATES_OPT_ENABLE = "Activar las placas de nombre de CorpUI",
         PLATES_OPT_CAST = "  Barra de lanzamiento",
         PLATES_OPT_DEBUFFS = "  Tus perjuicios en la unidad",
         PLATES_OPT_PERCENT = "  Porcentaje de salud",
@@ -221,7 +221,7 @@ ns.AddStrings({
     ptBR = {
         MOD_PLATES = "Placas de nome",
         PLATES_DESC = "barras sobre as unidades: feitiço, suas penalidades, alvo atual",
-        PLATES_OPT_ENABLE = "Placas de nome do CorpUI",
+        PLATES_OPT_ENABLE = "Ativar as placas de nome do CorpUI",
         PLATES_OPT_CAST = "  Barra de lançamento",
         PLATES_OPT_DEBUFFS = "  Suas penalidades na unidade",
         PLATES_OPT_PERCENT = "  Porcentagem de vida",
@@ -275,7 +275,7 @@ ns.AddStrings({
     itIT = {
         MOD_PLATES = "Barre dei nomi",
         PLATES_DESC = "barre sopra le unità: lancio, i tuoi malefici, bersaglio attuale",
-        PLATES_OPT_ENABLE = "Barre dei nomi di CorpUI",
+        PLATES_OPT_ENABLE = "Attiva le barre dei nomi di CorpUI",
         PLATES_OPT_CAST = "  Barra di lancio",
         PLATES_OPT_DEBUFFS = "  I tuoi malefici sull'unità",
         PLATES_OPT_PERCENT = "  Percentuale di salute",
@@ -329,7 +329,7 @@ ns.AddStrings({
     ruRU = {
         MOD_PLATES = "Индикаторы здоровья",
         PLATES_DESC = "полосы над существами: заклинание, ваши дебаффы, текущая цель",
-        PLATES_OPT_ENABLE = "Индикаторы CorpUI",
+        PLATES_OPT_ENABLE = "Включить индикаторы CorpUI",
         PLATES_OPT_CAST = "  Полоса заклинания",
         PLATES_OPT_DEBUFFS = "  Ваши дебаффы на цели",
         PLATES_OPT_PERCENT = "  Процент здоровья",
@@ -383,7 +383,7 @@ ns.AddStrings({
     zhCN = {
         MOD_PLATES = "姓名板",
         PLATES_DESC = "单位上方的血条：施法、你的减益、当前目标",
-        PLATES_OPT_ENABLE = "CorpUI 姓名板",
+        PLATES_OPT_ENABLE = "启用 CorpUI 姓名板",
         PLATES_OPT_CAST = "  施法条",
         PLATES_OPT_DEBUFFS = "  你在该单位上的减益",
         PLATES_OPT_PERCENT = "  生命百分比",
@@ -437,7 +437,7 @@ ns.AddStrings({
     zhTW = {
         MOD_PLATES = "名條",
         PLATES_DESC = "單位上方的血條：施法、你的減益、當前目標",
-        PLATES_OPT_ENABLE = "CorpUI 名條",
+        PLATES_OPT_ENABLE = "啟用 CorpUI 名條",
         PLATES_OPT_CAST = "  施法條",
         PLATES_OPT_DEBUFFS = "  你在該單位上的減益",
         PLATES_OPT_PERCENT = "  生命百分比",
@@ -491,7 +491,7 @@ ns.AddStrings({
     koKR = {
         MOD_PLATES = "이름표",
         PLATES_DESC = "유닛 위 생명력 바: 시전, 내 약화 효과, 현재 대상",
-        PLATES_OPT_ENABLE = "CorpUI 이름표",
+        PLATES_OPT_ENABLE = "CorpUI 이름표 활성화",
         PLATES_OPT_CAST = "  시전 바",
         PLATES_OPT_DEBUFFS = "  유닛에 건 내 약화 효과",
         PLATES_OPT_PERCENT = "  생명력 백분율",

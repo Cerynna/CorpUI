@@ -5,7 +5,7 @@ ns.AddStrings({
     enUS = {
         MOD_SKINS = "Skins",
         SKINS_DESC = "CorpUI style for Blizzard windows",
-        SKINS_OPT_ENABLE = "Give Blizzard windows the CorpUI style",
+        SKINS_OPT_ENABLE = "Enable the CorpUI style for Blizzard windows",
         SKINS_GROUPS = "Windows to restyle",
         SKINS_G_CHARACTER = "Character",
         SKINS_G_SPELLS = "Spells & talents",
@@ -25,7 +25,7 @@ ns.AddStrings({
     frFR = {
         MOD_SKINS = "Habillage",
         SKINS_DESC = "style CorpUI pour les fenêtres de Blizzard",
-        SKINS_OPT_ENABLE = "Donner le style CorpUI aux fenêtres de Blizzard",
+        SKINS_OPT_ENABLE = "Activer le style CorpUI des fenêtres de Blizzard",
         SKINS_GROUPS = "Fenêtres à habiller",
         SKINS_G_CHARACTER = "Personnage",
         SKINS_G_SPELLS = "Sorts et talents",
@@ -45,7 +45,7 @@ ns.AddStrings({
     deDE = {
         MOD_SKINS = "Design",
         SKINS_DESC = "CorpUI-Stil für Blizzards Fenster",
-        SKINS_OPT_ENABLE = "Blizzards Fenstern den CorpUI-Stil geben",
+        SKINS_OPT_ENABLE = "CorpUI-Stil der Blizzard-Fenster aktivieren",
         SKINS_GROUPS = "Zu gestaltende Fenster",
         SKINS_G_CHARACTER = "Charakter",
         SKINS_G_SPELLS = "Zauber & Talente",
@@ -65,7 +65,7 @@ ns.AddStrings({
     esES = {
         MOD_SKINS = "Apariencia",
         SKINS_DESC = "estilo CorpUI para las ventanas de Blizzard",
-        SKINS_OPT_ENABLE = "Dar el estilo CorpUI a las ventanas de Blizzard",
+        SKINS_OPT_ENABLE = "Activar el estilo CorpUI de las ventanas de Blizzard",
         SKINS_GROUPS = "Ventanas a restilizar",
         SKINS_G_CHARACTER = "Personaje",
         SKINS_G_SPELLS = "Hechizos y talentos",
@@ -85,7 +85,7 @@ ns.AddStrings({
     ptBR = {
         MOD_SKINS = "Aparência",
         SKINS_DESC = "estilo CorpUI para as janelas da Blizzard",
-        SKINS_OPT_ENABLE = "Dar o estilo CorpUI às janelas da Blizzard",
+        SKINS_OPT_ENABLE = "Ativar o estilo CorpUI das janelas da Blizzard",
         SKINS_GROUPS = "Janelas a reestilizar",
         SKINS_G_CHARACTER = "Personagem",
         SKINS_G_SPELLS = "Feitiços e talentos",
@@ -105,7 +105,7 @@ ns.AddStrings({
     itIT = {
         MOD_SKINS = "Aspetto",
         SKINS_DESC = "stile CorpUI per le finestre di Blizzard",
-        SKINS_OPT_ENABLE = "Dare lo stile CorpUI alle finestre di Blizzard",
+        SKINS_OPT_ENABLE = "Attiva lo stile CorpUI delle finestre di Blizzard",
         SKINS_GROUPS = "Finestre da restilizzare",
         SKINS_G_CHARACTER = "Personaggio",
         SKINS_G_SPELLS = "Incantesimi e talenti",
@@ -125,7 +125,7 @@ ns.AddStrings({
     ruRU = {
         MOD_SKINS = "Оформление",
         SKINS_DESC = "стиль CorpUI для окон Blizzard",
-        SKINS_OPT_ENABLE = "Оформить окна Blizzard в стиле CorpUI",
+        SKINS_OPT_ENABLE = "Включить стиль CorpUI для окон Blizzard",
         SKINS_GROUPS = "Оформляемые окна",
         SKINS_G_CHARACTER = "Персонаж",
         SKINS_G_SPELLS = "Заклинания и таланты",
@@ -145,7 +145,7 @@ ns.AddStrings({
     zhCN = {
         MOD_SKINS = "外观",
         SKINS_DESC = "为暴雪窗口套用 CorpUI 风格",
-        SKINS_OPT_ENABLE = "为暴雪窗口套用 CorpUI 风格",
+        SKINS_OPT_ENABLE = "为暴雪窗口启用 CorpUI 风格",
         SKINS_GROUPS = "要美化的窗口",
         SKINS_G_CHARACTER = "角色",
         SKINS_G_SPELLS = "法术与天赋",
@@ -165,7 +165,7 @@ ns.AddStrings({
     zhTW = {
         MOD_SKINS = "外觀",
         SKINS_DESC = "為暴雪視窗套用 CorpUI 風格",
-        SKINS_OPT_ENABLE = "為暴雪視窗套用 CorpUI 風格",
+        SKINS_OPT_ENABLE = "為暴雪視窗啟用 CorpUI 風格",
         SKINS_GROUPS = "要美化的視窗",
         SKINS_G_CHARACTER = "角色",
         SKINS_G_SPELLS = "法術與天賦",
@@ -185,7 +185,7 @@ ns.AddStrings({
     koKR = {
         MOD_SKINS = "외형",
         SKINS_DESC = "블리자드 창에 CorpUI 스타일 적용",
-        SKINS_OPT_ENABLE = "블리자드 창에 CorpUI 스타일 적용",
+        SKINS_OPT_ENABLE = "블리자드 창 CorpUI 스타일 활성화",
         SKINS_GROUPS = "꾸밀 창",
         SKINS_G_CHARACTER = "캐릭터",
         SKINS_G_SPELLS = "주문 및 특성",

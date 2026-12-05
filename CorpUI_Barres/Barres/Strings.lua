@@ -316,7 +316,7 @@ ns.AddStrings({
         BARS_RIGHT2 = "오른쪽 바 2",
         MOD_BARS = "행동 단축바",
         BARS_MAIN = "주 단축바",
-        BARS_OPT_ENABLE = "CorpUI 행동 단축바 사용",
+        BARS_OPT_ENABLE = "CorpUI 행동 단축바 활성화",
         BARS_OPT_BINDINGS = "이 단축바에 내 단축키 사용",
         BARS_OPT_LOCK = "버튼 잠금 (Shift + 끌기로 제거)",
         BARS_OPT_BLIZZ = "블리자드 단축바 숨기기 (실험적)",

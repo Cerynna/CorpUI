@@ -5,7 +5,7 @@ ns.AddStrings({
     enUS = {
         MOD_MAP = "Minimap",
         MAP_DESC = "square minimap with zone, coordinates and clock",
-        MAP_OPT_ENABLE = "Square minimap",
+        MAP_OPT_ENABLE = "Enable the square minimap",
         MAP_OPT_BLIZZ = "Hide Blizzard decorations (ring, zoom buttons)",
         MAP_OPT_INFO = "Show the info strip under the map",
         MAP_OPT_COORDS = "  Coordinates",
@@ -14,7 +14,7 @@ ns.AddStrings({
     frFR = {
         MOD_MAP = "Minicarte",
         MAP_DESC = "minicarte carrée avec zone, coordonnées et heure",
-        MAP_OPT_ENABLE = "Minicarte carrée",
+        MAP_OPT_ENABLE = "Activer la minicarte carrée",
         MAP_OPT_BLIZZ = "Masquer les décorations de Blizzard (anneau, boutons de zoom)",
         MAP_OPT_INFO = "Afficher le bandeau sous la carte",
         MAP_OPT_COORDS = "  Coordonnées",
@@ -23,7 +23,7 @@ ns.AddStrings({
     deDE = {
         MOD_MAP = "Minikarte",
         MAP_DESC = "eckige Minikarte mit Gebiet, Koordinaten und Uhr",
-        MAP_OPT_ENABLE = "Eckige Minikarte",
+        MAP_OPT_ENABLE = "Eckige Minikarte aktivieren",
         MAP_OPT_BLIZZ = "Blizzards Verzierungen ausblenden (Ring, Zoomknöpfe)",
         MAP_OPT_INFO = "Infoleiste unter der Karte anzeigen",
         MAP_OPT_COORDS = "  Koordinaten",
@@ -32,7 +32,7 @@ ns.AddStrings({
     esES = {
         MOD_MAP = "Minimapa",
         MAP_DESC = "minimapa cuadrado con zona, coordenadas y hora",
-        MAP_OPT_ENABLE = "Minimapa cuadrado",
+        MAP_OPT_ENABLE = "Activar el minimapa cuadrado",
         MAP_OPT_BLIZZ = "Ocultar los adornos de Blizzard (anillo, zoom)",
         MAP_OPT_INFO = "Mostrar la franja bajo el mapa",
         MAP_OPT_COORDS = "  Coordenadas",
@@ -41,7 +41,7 @@ ns.AddStrings({
     ptBR = {
         MOD_MAP = "Minimapa",
         MAP_DESC = "minimapa quadrado com zona, coordenadas e hora",
-        MAP_OPT_ENABLE = "Minimapa quadrado",
+        MAP_OPT_ENABLE = "Ativar o minimapa quadrado",
         MAP_OPT_BLIZZ = "Ocultar os enfeites da Blizzard (anel, zoom)",
         MAP_OPT_INFO = "Mostrar a faixa sob o mapa",
         MAP_OPT_COORDS = "  Coordenadas",
@@ -50,7 +50,7 @@ ns.AddStrings({
     itIT = {
         MOD_MAP = "Minimappa",
         MAP_DESC = "minimappa quadrata con zona, coordinate e ora",
-        MAP_OPT_ENABLE = "Minimappa quadrata",
+        MAP_OPT_ENABLE = "Attiva la minimappa quadrata",
         MAP_OPT_BLIZZ = "Nascondi le decorazioni di Blizzard (anello, zoom)",
         MAP_OPT_INFO = "Mostra la fascia sotto la mappa",
         MAP_OPT_COORDS = "  Coordinate",
@@ -59,7 +59,7 @@ ns.AddStrings({
     ruRU = {
         MOD_MAP = "Миникарта",
         MAP_DESC = "квадратная миникарта с зоной, координатами и часами",
-        MAP_OPT_ENABLE = "Квадратная миникарта",
+        MAP_OPT_ENABLE = "Включить квадратную миникарту",
         MAP_OPT_BLIZZ = "Скрыть украшения Blizzard (кольцо, кнопки масштаба)",
         MAP_OPT_INFO = "Показывать полосу под картой",
         MAP_OPT_COORDS = "  Координаты",
@@ -68,7 +68,7 @@ ns.AddStrings({
     zhCN = {
         MOD_MAP = "小地图",
         MAP_DESC = "方形小地图，显示区域、坐标和时间",
-        MAP_OPT_ENABLE = "方形小地图",
+        MAP_OPT_ENABLE = "启用方形小地图",
         MAP_OPT_BLIZZ = "隐藏暴雪装饰（边框、缩放按钮）",
         MAP_OPT_INFO = "显示地图下方信息条",
         MAP_OPT_COORDS = "  坐标",
@@ -77,7 +77,7 @@ ns.AddStrings({
     zhTW = {
         MOD_MAP = "小地圖",
         MAP_DESC = "方形小地圖，顯示區域、座標和時間",
-        MAP_OPT_ENABLE = "方形小地圖",
+        MAP_OPT_ENABLE = "啟用方形小地圖",
         MAP_OPT_BLIZZ = "隱藏暴雪裝飾（邊框、縮放按鈕）",
         MAP_OPT_INFO = "顯示地圖下方資訊條",
         MAP_OPT_COORDS = "  座標",
@@ -86,7 +86,7 @@ ns.AddStrings({
     koKR = {
         MOD_MAP = "미니맵",
         MAP_DESC = "지역, 좌표, 시간이 있는 사각 미니맵",
-        MAP_OPT_ENABLE = "사각 미니맵",
+        MAP_OPT_ENABLE = "사각 미니맵 활성화",
         MAP_OPT_BLIZZ = "블리자드 장식 숨기기 (테두리, 확대 버튼)",
         MAP_OPT_INFO = "지도 아래 정보 표시",
         MAP_OPT_COORDS = "  좌표",

@@ -5,7 +5,7 @@ if CorpUI and next(ns) == nil then ns = CorpUI end   -- espace de noms du noyau 
 ns.AddStrings({
     enUS = {
         MOD_INV = "Auto invite", INV_DESC = "invites players who send you a keyword (+1)",
-        INV_OPT_ENABLE = "Invite automatically on a keyword", INV_OPT_GUILD = "Only members of my guild",
+        INV_OPT_ENABLE = "Enable automatic invites on a keyword", INV_OPT_GUILD = "Only members of my guild",
         INV_OPT_ANNOUNCE = "Tell me in the chat (invitation sent or refused)",
         INV_LISTEN = "Listen to", INV_CH_WHISPER = "Whispers", INV_CH_GUILD = "Guild chat", INV_CH_SAY = "Say and yell",
         INV_MATCH = "The message must", INV_MATCH_EXACT = "be exactly the keyword", INV_MATCH_WORD = "contain the keyword",
@@ -17,7 +17,7 @@ ns.AddStrings({
     },
     frFR = {
         MOD_INV = "Invitations", INV_DESC = "invite tout seul les joueurs qui t'envoient un mot clé (+1)",
-        INV_OPT_ENABLE = "Inviter automatiquement sur mot clé", INV_OPT_GUILD = "Seulement les membres de ma guilde",
+        INV_OPT_ENABLE = "Activer l'invitation automatique sur mot clé", INV_OPT_GUILD = "Seulement les membres de ma guilde",
         INV_OPT_ANNOUNCE = "Me prévenir dans le chat (invitation envoyée ou refusée)",
         INV_LISTEN = "Écouter", INV_CH_WHISPER = "Les chuchotements", INV_CH_GUILD = "Le canal de guilde", INV_CH_SAY = "Dire et crier",
         INV_MATCH = "Le message doit", INV_MATCH_EXACT = "être exactement le mot clé", INV_MATCH_WORD = "contenir le mot clé",
@@ -29,7 +29,7 @@ ns.AddStrings({
     },
     deDE = {
         MOD_INV = "Auto-Einladung", INV_DESC = "lädt Spieler ein, die dir ein Stichwort schicken (+1)",
-        INV_OPT_ENABLE = "Bei einem Stichwort automatisch einladen", INV_OPT_GUILD = "Nur Mitglieder meiner Gilde",
+        INV_OPT_ENABLE = "Automatische Einladung per Stichwort aktivieren", INV_OPT_GUILD = "Nur Mitglieder meiner Gilde",
         INV_OPT_ANNOUNCE = "Im Chat melden (Einladung gesendet oder abgelehnt)",
         INV_LISTEN = "Hören auf", INV_CH_WHISPER = "Flüstern", INV_CH_GUILD = "Gildenchat", INV_CH_SAY = "Sagen und Schreien",
         INV_MATCH = "Die Nachricht muss", INV_MATCH_EXACT = "genau das Stichwort sein", INV_MATCH_WORD = "das Stichwort enthalten",
@@ -41,7 +41,7 @@ ns.AddStrings({
     },
     esES = {
         MOD_INV = "Invitación automática", INV_DESC = "invita a los jugadores que te envían una palabra clave (+1)",
-        INV_OPT_ENABLE = "Invitar automáticamente con una palabra clave", INV_OPT_GUILD = "Solo miembros de mi hermandad",
+        INV_OPT_ENABLE = "Activar la invitación automática con una palabra clave", INV_OPT_GUILD = "Solo miembros de mi hermandad",
         INV_OPT_ANNOUNCE = "Avisarme en el chat (invitación enviada o rechazada)",
         INV_LISTEN = "Escuchar", INV_CH_WHISPER = "Susurros", INV_CH_GUILD = "Canal de hermandad", INV_CH_SAY = "Decir y gritar",
         INV_MATCH = "El mensaje debe", INV_MATCH_EXACT = "ser exactamente la palabra clave", INV_MATCH_WORD = "contener la palabra clave",
@@ -53,7 +53,7 @@ ns.AddStrings({
     },
     ptBR = {
         MOD_INV = "Convite automático", INV_DESC = "convida os jogadores que te enviam uma palavra-chave (+1)",
-        INV_OPT_ENABLE = "Convidar automaticamente com uma palavra-chave", INV_OPT_GUILD = "Somente membros da minha guilda",
+        INV_OPT_ENABLE = "Ativar o convite automático com uma palavra-chave", INV_OPT_GUILD = "Somente membros da minha guilda",
         INV_OPT_ANNOUNCE = "Avisar no chat (convite enviado ou recusado)",
         INV_LISTEN = "Ouvir", INV_CH_WHISPER = "Sussurros", INV_CH_GUILD = "Chat da guilda", INV_CH_SAY = "Dizer e gritar",
         INV_MATCH = "A mensagem deve", INV_MATCH_EXACT = "ser exatamente a palavra-chave", INV_MATCH_WORD = "conter a palavra-chave",
@@ -65,7 +65,7 @@ ns.AddStrings({
     },
     itIT = {
         MOD_INV = "Invito automatico", INV_DESC = "invita i giocatori che ti mandano una parola chiave (+1)",
-        INV_OPT_ENABLE = "Invita automaticamente con una parola chiave", INV_OPT_GUILD = "Solo i membri della mia gilda",
+        INV_OPT_ENABLE = "Attiva l'invito automatico con una parola chiave", INV_OPT_GUILD = "Solo i membri della mia gilda",
         INV_OPT_ANNOUNCE = "Avvisami in chat (invito inviato o rifiutato)",
         INV_LISTEN = "Ascolta", INV_CH_WHISPER = "Sussurri", INV_CH_GUILD = "Chat di gilda", INV_CH_SAY = "Dire e urlare",
         INV_MATCH = "Il messaggio deve", INV_MATCH_EXACT = "essere esattamente la parola chiave", INV_MATCH_WORD = "contenere la parola chiave",
@@ -77,7 +77,7 @@ ns.AddStrings({
     },
     ruRU = {
         MOD_INV = "Автоприглашение", INV_DESC = "приглашает игроков, приславших ключевое слово (+1)",
-        INV_OPT_ENABLE = "Автоматически приглашать по ключевому слову", INV_OPT_GUILD = "Только членов моей гильдии",
+        INV_OPT_ENABLE = "Включить автоприглашение по ключевому слову", INV_OPT_GUILD = "Только членов моей гильдии",
         INV_OPT_ANNOUNCE = "Сообщать в чат (приглашение отправлено или отклонено)",
         INV_LISTEN = "Слушать", INV_CH_WHISPER = "Шёпот", INV_CH_GUILD = "Чат гильдии", INV_CH_SAY = "Сказать и крик",
         INV_MATCH = "Сообщение должно", INV_MATCH_EXACT = "совпадать с ключевым словом", INV_MATCH_WORD = "содержать ключевое слово",
@@ -89,7 +89,7 @@ ns.AddStrings({
     },
     zhCN = {
         MOD_INV = "自动邀请", INV_DESC = "自动邀请向你发送关键词（+1）的玩家",
-        INV_OPT_ENABLE = "收到关键词时自动邀请", INV_OPT_GUILD = "仅限我的公会成员",
+        INV_OPT_ENABLE = "启用关键词自动邀请", INV_OPT_GUILD = "仅限我的公会成员",
         INV_OPT_ANNOUNCE = "在聊天中提示我（已邀请或被拒绝）",
         INV_LISTEN = "监听", INV_CH_WHISPER = "密语", INV_CH_GUILD = "公会频道", INV_CH_SAY = "说和大喊",
         INV_MATCH = "消息必须", INV_MATCH_EXACT = "完全等于关键词", INV_MATCH_WORD = "包含关键词",
@@ -101,7 +101,7 @@ ns.AddStrings({
     },
     zhTW = {
         MOD_INV = "自動邀請", INV_DESC = "自動邀請向你發送關鍵字（+1）的玩家",
-        INV_OPT_ENABLE = "收到關鍵字時自動邀請", INV_OPT_GUILD = "僅限我的公會成員",
+        INV_OPT_ENABLE = "啟用關鍵字自動邀請", INV_OPT_GUILD = "僅限我的公會成員",
         INV_OPT_ANNOUNCE = "在聊天中提示我（已邀請或被拒絕）",
         INV_LISTEN = "監聽", INV_CH_WHISPER = "密語", INV_CH_GUILD = "公會頻道", INV_CH_SAY = "說和大喊",
         INV_MATCH = "訊息必須", INV_MATCH_EXACT = "完全等於關鍵字", INV_MATCH_WORD = "包含關鍵字",
@@ -113,7 +113,7 @@ ns.AddStrings({
     },
     koKR = {
         MOD_INV = "자동 초대", INV_DESC = "키워드(+1)를 보낸 플레이어를 자동으로 초대합니다",
-        INV_OPT_ENABLE = "키워드를 받으면 자동으로 초대", INV_OPT_GUILD = "내 길드원만",
+        INV_OPT_ENABLE = "키워드 자동 초대 활성화", INV_OPT_GUILD = "내 길드원만",
         INV_OPT_ANNOUNCE = "대화창에 알림 (초대 보냄 또는 거절)",
         INV_LISTEN = "듣기", INV_CH_WHISPER = "귓속말", INV_CH_GUILD = "길드 대화", INV_CH_SAY = "일반 대화와 외침",
         INV_MATCH = "메시지 조건", INV_MATCH_EXACT = "키워드와 정확히 일치", INV_MATCH_WORD = "키워드를 포함",
