@@ -51,6 +51,67 @@ local contextPending = false
 local function atNPC() return next(contexts) ~= nil end
 local owner = CreateFrame("Frame")
 
+-- Un contexte reste ouvert si sa fermeture n a pas ete vue (05/12 : potions
+-- impossibles a boire en combat ; hors combat le clic passait encore par un
+-- autre chemin). Le jeu ferme ses fenetres de PNJ sur
+-- PLAYER_INTERACTION_MANAGER_FRAME_HIDE (type d interaction) : on l ecoute
+-- aussi, et un contexte est reverifie aupres du jeu (interaction en cours,
+-- ou sa fenetre affichee) avant chaque clic droit et a l entree en combat.
+local CONTEXT_CHECK = {
+    merchant = { frames = { "MerchantFrame" }, types = { "Merchant" } },
+    bank = { frames = { "BankFrame" }, types = { "Banker", "CharacterBanker", "AccountBanker" } },
+    mail = { frames = { "MailFrame" }, types = { "MailInfo" } },
+    auction = { frames = { "AuctionHouseFrame", "AuctionFrame" }, types = { "Auctioneer" } },
+    trade = { frames = { "TradeFrame" }, types = { "TradePartner" } },
+}
+-- type d interaction du jeu -> contexte
+local INTERACTION_CONTEXT = {}
+do
+    local T = Enum and Enum.PlayerInteractionType
+    if type(T) == "table" then
+        for c, spec in pairs(CONTEXT_CHECK) do
+            for _, name in ipairs(spec.types) do
+                if T[name] ~= nil then INTERACTION_CONTEXT[T[name]] = c end
+            end
+        end
+    end
+end
+
+local function isTrue(ok, v) return ok and not issecret(v) and v == true end
+
+-- vrai si le jeu dit l interaction encore en cours, ou sa fenetre affichee
+-- (les deux doivent dire non pour fermer le contexte)
+local function contextOpen(c)
+    local spec = CONTEXT_CHECK[c]
+    if not spec then return true end
+    local PIM, T = C_PlayerInteractionManager, Enum and Enum.PlayerInteractionType
+    if type(PIM) == "table" and type(PIM.IsInteractingWithNpcOfType) == "function" and type(T) == "table" then
+        for _, name in ipairs(spec.types) do
+            if T[name] ~= nil and isTrue(pcall(PIM.IsInteractingWithNpcOfType, T[name])) then return true end
+        end
+    end
+    for _, name in ipairs(spec.frames) do
+        local f = rawget(_G, name)
+        if type(f) == "table" and type(f.IsShown) == "function" and isTrue(pcall(f.IsShown, f)) then return true end
+    end
+    return false
+end
+
+-- ferme les contextes que le jeu ne connait plus ; vrai si un l etait
+local function pruneContexts()
+    local changed = false
+    for c in pairs(contexts) do
+        if not contextOpen(c) then
+            contexts[c] = nil
+            changed = true
+        end
+    end
+    return changed
+end
+
+-- dernier clic droit en combat (PostClick, lu par /corp sacs diag)
+local lastCombatClick
+
 ---------------------------------------------------------------------------
 -- Objets
 ---------------------------------------------------------------------------
@@ -736,6 +797,8 @@ local function createItemButton(parent, bag, slot, secure, name, size)
                     return
                 end
                 self.emptyOff = nil
+                -- PNJ quitte sans fermeture vue : plus de contexte
+                pruneContexts()
                 local npc = atNPC()
                 -- objet verrouille chez le marchand ou a l HV : aucune action
                 if npc and selling() and slotLocked(self) then
@@ -779,7 +842,13 @@ local function createItemButton(parent, bag, slot, secure, name, size)
         -- redevient neutre. En combat, ou PreClick ne peut rien changer,
         -- l action laissee la ne vendra pas un objet verrouille arrive
         -- depuis dans cette case.
-        b:SetScript("PostClick", function(self, button)
+        b:SetScript("PostClick", function(self, button, down)
+            -- en combat : l action laissee la, notee pour /corp sacs diag
+            if button == "RightButton" and not down and InCombatLockdown() then
+                local npc = {}
+                for c in pairs(contexts) do npc[#npc + 1] = c end
+                lastCombatClick = { at = GetTime(), action = self:GetAttribute("type2"), npc = table.concat(npc, ", ") }
+            end
             if button ~= "RightButton" or not self.viaBlizzard or InCombatLockdown() or not selling() then return end
             self:SetAttribute("type2", "")
             self:SetAttribute("clickbutton2", nil)
@@ -1328,12 +1397,20 @@ local function apply()
     if not db.enabled then frame:Hide() end
 end
 
--- bascule le clic droit de tous les boutons (hors combat : attributs securises)
+-- bascule le clic droit de tous les boutons (hors combat : attributs
+-- securises) : utiliser, ou rien chez un PNJ. Tout ce qu un clic a pu
+-- laisser (bouton du jeu a cliquer, case vide coupee, sort en attente au
+-- clic gauche) est remis a plat : en combat, PreClick ne peut plus le faire.
 local function applyContext()
     if InCombatLockdown() then contextPending = true return end
     contextPending = false
     local use = atNPC() and "" or "item"
-    for _, b in pairs(buttons) do b:SetAttribute("type2", use) end
+    for _, b in pairs(buttons) do
+        b:SetAttribute("type2", use)
+        b:SetAttribute("clickbutton2", nil)
+        b:SetAttribute("type1", nil)
+        b.viaBlizzard, b.secureUse, b.emptyOff, b.targeting = false, use == "item", nil, nil
+    end
 end
 
 local CONTEXT_EVENTS = {
@@ -1500,14 +1577,25 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- encore permis ici : le verrouillage commence juste apres
         for f in pairs(dragging) do stopDrag(f) end
-        -- cases vides coupees au clic droit : "utiliser" remis, au cas ou un
-        -- objet y arrive pendant le combat (PreClick n y peut plus rien)
-        local use = atNPC() and "" or "item"
-        for _, b in pairs(buttons) do
-            if b.emptyOff then
-                b.emptyOff = nil
-                b:SetAttribute("type2", use)
-            end
+        -- derniere occasion de poser les attributs securises : contextes
+        -- reverifies aupres du jeu, puis chaque case remise a l action du
+        -- combat (utiliser, ou rien chez un PNJ) ; aussi les cases vides
+        -- coupees au clic droit, au cas ou un objet y arrive en combat
+        pruneContexts()
+        applyContext()
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        -- fermeture d une fenetre de PNJ par le jeu (son evenement propre,
+        -- MERCHANT_CLOSED..., peut manquer) ; verifiee a l image suivante,
+        -- une fois la fenetre du jeu fermee
+        local c = INTERACTION_CONTEXT[a1]
+        if c and contexts[c] then
+            C_Timer.After(0, function()
+                if contexts[c] and not contextOpen(c) then
+                    contexts[c] = nil
+                    applyContext()
+                    open(atNPC())
+                end
+            end)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         for f in pairs(dragging) do stopDrag(f) end
@@ -1524,7 +1612,7 @@ for _, e in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", 
                      "PLAYER_MONEY", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "MERCHANT_SHOW",
                      "MERCHANT_CLOSED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
                      "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
-                     "EQUIPMENT_SETS_CHANGED" }) do
+                     "EQUIPMENT_SETS_CHANGED", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 
@@ -1581,6 +1669,31 @@ ns.RegisterModule({
     title = function() return L.MOD_BAGS end,
     desc = function() return L.BAGS_DESC end,
     Slash = function(input)
+        if strlower(strtrim(input or "")) == "diag" then
+            -- clic droit des cases : PNJ retenus, action posee, dernier clic
+            -- droit en combat
+            local npc = {}
+            for c in pairs(contexts) do npc[#npc + 1] = c .. (contextOpen(c) and "" or " (ferme pour le jeu)") end
+            ns.Say(string.format("sacs diag : combat %s, PNJ retenus : %s", tostring(InCombatLockdown()),
+                #npc > 0 and table.concat(npc, ", ") or "aucun"))
+            local count, parts = {}, {}
+            for _, b in pairs(buttons) do
+                local t = b:GetAttribute("type2")
+                t = (t == nil and "nil") or (t == "" and "rien") or tostring(t)
+                count[t] = (count[t] or 0) + 1
+            end
+            for t, n in pairs(count) do parts[#parts + 1] = t .. " " .. n end
+            table.sort(parts)
+            ns.Say("  clic droit des cases : " .. (#parts > 0 and table.concat(parts, ", ") or "aucune case"))
+            local last = lastCombatClick
+            if last then
+                local a = last.action
+                ns.Say(string.format("  dernier clic droit en combat : il y a %d s, action %s, PNJ %s",
+                    math.floor(GetTime() - last.at), (a == nil and "nil") or (a == "" and "rien") or tostring(a),
+                    last.npc ~= "" and last.npc or "aucun"))
+            end
+            return
+        end
         if strlower(strtrim(input or "")) == "ouvrir" or strlower(strtrim(input or "")) == "open" then
             open(not frame:IsShown())
         else
