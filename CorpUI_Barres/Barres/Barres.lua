@@ -315,7 +315,11 @@ end
 local function updateRange(b)
     if b.isPet then return updatePetRange(b) end
     local action = b:GetAttribute("action")
-    if not action or not HasAction(action) then return end
+    if not action or not HasAction(action) then
+        -- case devenue vide : le raccourci ne reste pas rouge
+        if b.outOfRange then setRangeColor(b, false) end
+        return
+    end
     local ok, inRange = pcall(IsActionInRange, action)
     setRangeColor(b, (ok and not issecret(inRange) and inRange == false) and true or false)
 end
