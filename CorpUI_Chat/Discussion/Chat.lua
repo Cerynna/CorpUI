@@ -483,6 +483,11 @@ end
 
 local function onChatMessage(event, sender)
     local who = shortName(sender)
+    -- nos propres messages : meme ecriture que Comm (noms regionaux "Prenom
+    -- Nom", alors que UnitName ne rend que le prenom) ; l ancien test reste
+    -- en repli (hors mode regional, royaume illisible)
+    local id = ns.Names and ns.Names.Sender(sender)
+    if id and id == ns.Names.Me() then return end
     if who and who == UnitName("player") then return end
     local sel = SELECTED_CHAT_FRAME
     for cf in pairs(skinned) do
@@ -963,12 +968,13 @@ local function placeCorner()
     if not db.corner then return end
     local cf = DEFAULT_CHAT_FRAME or ChatFrame1
     if not cf or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
-    -- en combat, la fenetre est protegee (la colonne d icones, et son bouton
-    -- securise, y sont accroches) : la deplacer etait refuse (rapport du
-    -- 08/11, Chat.lua:979 setPoint, Monastere ecarlate). Le releve suivant
+    -- en combat, on ne touche pas a la fenetre : la colonne d icones, et son
+    -- bouton securise, y sont accroches, et la deplacer etait refuse (rapport
+    -- du 08/11, Chat.lua:979 setPoint, Monastere ecarlate). Plus de test
+    -- IsProtected, peu fiable pour une chaine d accroche (voir layoutButtons,
+    -- 20/11) : rien ne bouge en combat, quoi qu il reponde. Le releve suivant
     -- hors combat la replace.
-    local okP, protected = pcall(cf.IsProtected, cf)
-    if InCombatLockdown() and (not okP or protected) then return end
+    if InCombatLockdown() then return end
     -- le mode Edition retient la fenetre a l ecran avec une marge calculee sur
     -- son cadre de selection (ancienne colonne de boutons, ~35 px a gauche) :
     -- c est notre panneau qui borde le chat maintenant, on leve cette retenue
