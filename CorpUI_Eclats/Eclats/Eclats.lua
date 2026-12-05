@@ -6,7 +6,8 @@
        que si le contour des objets est coupe. Les reglages graphiques le
        remettent : les variables du jeu (CVar) sont reposees a la
        connexion et une seconde apres chaque changement graphique (hors
-       combat). Couper l option remet le contour ; l etincelle ne part
+       combat). Couper l option remet le contour a ses valeurs d avant
+       (ou a celles d un preset choisi entre-temps) ; l etincelle ne part
        qu au redemarrage du jeu.
     2. Filons et herbes (et, en option, objets de quete proches) : le
        ciblage doux du jeu choisit l objet le plus proche (unite
@@ -99,9 +100,38 @@ end
 
 local applyingLoot = false
 
+-- valeurs du jeu a remettre a la coupure (db.lootSaved, a part de db.saved
+-- que restoreSoft vide en entier) :
+--   - premiere pose : toutes ; si toutes valent deja les notres, c est le
+--     reste d une ancienne pose (sauvegarde perdue, autre compte, autre
+--     addon) : rien n est garde ;
+--   - pose suivante : une valeur differente de la notre a ete remise par le
+--     jeu ou le joueur (preset graphique) : c est elle qu on remettra.
+-- Sans valeur gardee (installations d avant), la coupure remet LOOT_OFF.
+local function noteLoot()
+    if not db.lootOn then
+        local t, ours = {}, true
+        for k, v in pairs(LOOT_ON) do
+            local cur = getCVar(k)
+            t[k] = cur
+            if cur ~= nil and cur ~= v then ours = false end
+        end
+        db.lootSaved = (not ours) and t or nil
+        return
+    end
+    for k, v in pairs(LOOT_ON) do
+        local cur = getCVar(k)
+        if cur ~= nil and cur ~= v then
+            if type(db.lootSaved) ~= "table" then db.lootSaved = {} end
+            db.lootSaved[k] = cur
+        end
+    end
+end
+
 local function applyLoot()
     if not db or not db.loot then return end
     if InCombatLockdown() then pendingLoot = true return end
+    noteLoot()
     applyingLoot = true
     for k, v in pairs(LOOT_ON) do setCVar(k, v) end
     applyingLoot = false
@@ -110,9 +140,14 @@ end
 
 local function removeLoot()
     if InCombatLockdown() then return end
+    local saved = type(db.lootSaved) == "table" and db.lootSaved or {}
     applyingLoot = true
-    for k, v in pairs(LOOT_OFF) do setCVar(k, v) end
+    for k, v in pairs(LOOT_OFF) do
+        local s = saved[k]
+        setCVar(k, type(s) == "string" and s or v)
+    end
     applyingLoot = false
+    db.lootSaved = nil
     db.lootOn = nil
 end
 
