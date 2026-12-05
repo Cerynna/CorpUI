@@ -1,7 +1,8 @@
 --[[--------------------------------------------------------------------------
     CorpUI - module Cadres (essai)
-    Nos propres cadres joueur, cible, cible de la cible, familier et
-    focalisation, a la place de ceux de Blizzard.
+    Nos propres cadres joueur, cible, cible de la cible, familier,
+    focalisation et cible de la focalisation (05/12), a la place de ceux de
+    Blizzard.
 
     C est aussi un TEST : en combat, ce client rend certaines valeurs
     "secretes" (illisibles par un addon). Les barres de vie de Blizzard
@@ -45,6 +46,10 @@ local UNITS = {
       def = { point = "CENTER", x = -455, y = -180 }, watch = true, small = true },
     { unit = "focus", name = "Focus", show = "showFocus", pos = "focusPos", label = "FRAMES_FOCUS",
       def = { point = "CENTER", x = -260, y = -90 }, watch = true, small = true },
+    -- cible de la focalisation (05/12) : a sa premiere apparition, posee a
+    -- droite du cadre de focalisation (nextTo)
+    { unit = "focustarget", name = "FocusTarget", show = "showFoT", pos = "fotPos", label = "FRAMES_FOT",
+      def = { point = "CENTER", x = -132, y = -90 }, watch = true, small = true, nextTo = "focus" },
 }
 -- boss et adversaires d arene : cinq cadres empiles sous le premier, qui
 -- porte seul la poignee (une position pour les cinq)
@@ -61,9 +66,10 @@ end
 local WB, HB_HP = 180, 18      -- cadres de boss / arene : compacts mais larges
 
 -- Apparence reglable par cadre (boss et arene : un reglage pour les cinq)
-local STYLE_ORDER = { "player", "target", "targettarget", "pet", "focus", "boss", "arena" }
+local STYLE_ORDER = { "player", "target", "targettarget", "pet", "focus", "focustarget", "boss", "arena" }
 local STYLE_LABEL = { player = "FRAMES_PLAYER", target = "FRAMES_TARGET", targettarget = "FRAMES_TOT",
-    pet = "FRAMES_PET", focus = "FRAMES_FOCUS", boss = "FRAMES_BOSS", arena = "FRAMES_ARENA" }
+    pet = "FRAMES_PET", focus = "FRAMES_FOCUS", focustarget = "FRAMES_FOT", boss = "FRAMES_BOSS",
+    arena = "FRAMES_ARENA" }
 -- portrait : aucun, plat, 3D ; a gauche ou a droite du cadre
 local PORTRAITS = { "none", "2d", "3d" }
 local SIDES = { "left", "right" }
@@ -102,8 +108,8 @@ local OLD_HP_TEXT = { both = "hp:curmaxpct", value = "hp:curmax", pct = "hp:pct"
 local NAME_COLORS = { "auto", "class", "reaction", "white" }
 
 local function styleDefaults(key)
-    -- la cible (et sa cible) ont le portrait a droite, les autres a gauche
-    local side = (key == "target" or key == "targettarget") and "right" or "left"
+    -- la cible (et les cibles de cible) ont le portrait a droite, les autres a gauche
+    local side = (key == "target" or key == "targettarget" or key == "focustarget") and "right" or "left"
     -- icone de raid (16/10) : affichee, au milieu du bord du haut
     if key == "player" or key == "target" then
         return { width = W, top = H_TOP, hp = H_HP, power = H_PW, nameSize = 13, valueSize = 12,
@@ -126,6 +132,7 @@ end
 
 local db
 local frames = {}
+local nextToPos      -- plus bas : position de depart a cote d un autre cadre
 
 local function style(f)
     local s = db.style[f.styleKey]
@@ -786,7 +793,8 @@ local function fakeData(f)
     if key == "target" then
         return { name = L.CF_PV_TARGET, level = 62, rank = "elite", hp = 37728, max = 52400, pw = 4400, pwMax = 8000,
                  power = "MANA", hostile = true, icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black" }
-    elseif key == "targettarget" then
+    elseif key == "targettarget" or key == "focustarget" then
+        -- la cible de la cible (ou de la focalisation), c est toi
         local okN, n = pcall(UnitName, "player")
         local _, class = UnitClass("player")
         return { name = (okN and not issecret(n) and n) or "?", level = 60, class = class, hp = 3520, max = 4000,
@@ -1351,7 +1359,7 @@ ns.FramesOpt = ns.FramesOpt or {}
 
 -- cadre (cle de style) -> case "afficher" de la sauvegarde
 local SHOW_KEY = { player = "showPlayer", target = "showTarget", targettarget = "showToT", pet = "showPet",
-                   focus = "showFocus", boss = "showBoss", arena = "showArena" }
+                   focus = "showFocus", focustarget = "showFoT", boss = "showBoss", arena = "showArena" }
 
 -- reglages communs a tous les cadres d unite
 function ns.FramesOpt.Common(parent, y)
@@ -1454,10 +1462,32 @@ end
 
 ns.FramesDiag = function() if db then printDiag() end end
 
+-- position de depart d un cadre ajoute apres coup (cible de la focalisation) :
+-- a droite du cadre voisin, en haut a la meme hauteur, d apres la position
+-- enregistree du voisin et sa largeur (meme echelle pour tous les cadres)
+nextToPos = function(u)
+    if not u.nextTo then return nil end
+    local other
+    for _, o in ipairs(UNITS) do if o.unit == u.nextTo then other = o end end
+    local p = other and db[other.pos]
+    local wOther = db.style[u.nextTo] and db.style[u.nextTo].width
+    local wSelf = db.style[u.unit] and db.style[u.unit].width
+    if type(p) ~= "table" or type(p.x) ~= "number" or type(p.y) ~= "number"
+        or type(wOther) ~= "number" or type(wSelf) ~= "number" then return nil end
+    local gap = 6
+    if p.rel == "BOTTOMLEFT" then
+        return { point = "TOPLEFT", rel = "BOTTOMLEFT", x = p.x + wOther + gap, y = p.y }
+    end
+    local point = p.point or "CENTER"
+    local dx = point:find("LEFT") and wOther + gap or point:find("RIGHT") and wSelf + gap
+        or wOther / 2 + gap + wSelf / 2
+    return { point = point, x = p.x + dx, y = p.y }
+end
+
 ---------------------------------------------------------------------------
 
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, event)
+ev:SetScript("OnEvent", function(_, event, unit)
     if ns.ModuleOff("cadres", ev) then return end
     if event == "PLAYER_LOGIN" then
         local root = ns.InitRoot()
@@ -1497,7 +1527,7 @@ ev:SetScript("OnEvent", function(_, event)
             end
         end
         for _, u in ipairs(UNITS) do
-            db[u.pos] = db[u.pos] or { point = u.def.point, x = u.def.x, y = u.def.y }
+            db[u.pos] = db[u.pos] or nextToPos(u) or { point = u.def.point, x = u.def.x, y = u.def.y }
             build(u, db[u.pos])
         end
         apply()
@@ -1508,11 +1538,13 @@ ev:SetScript("OnEvent", function(_, event)
         if frames.target then updateAll(frames.target) end
         if frames.targettarget then updateAll(frames.targettarget) end
     elseif event == "UNIT_TARGET" then
-        if frames.targettarget then updateAll(frames.targettarget) end
+        local f = unit == "focus" and frames.focustarget or frames.targettarget
+        if f then updateAll(f) end
     elseif event == "UNIT_PET" then
         if frames.pet then updateAll(frames.pet) end
     elseif event == "PLAYER_FOCUS_CHANGED" then
         if frames.focus then updateAll(frames.focus) end
+        if frames.focustarget then updateAll(frames.focustarget) end
     elseif event == "PLAYER_ENTERING_WORLD" then
         for _, f in pairs(frames) do updateAll(f) end
     elseif event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT" or event == "UNIT_TARGETABLE_CHANGED"
@@ -1549,14 +1581,14 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_W
                      "RAID_TARGET_UPDATE", "PVP_TIMER_UPDATE", "PLAYER_FLAGS_CHANGED", "PLAYER_PVP_FLAG_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-pcall(ev.RegisterUnitEvent, ev, "UNIT_TARGET", "target")
+pcall(ev.RegisterUnitEvent, ev, "UNIT_TARGET", "target", "focus")
 
--- la cible de la cible n a pas d evenement fiable : relue 4 fois par seconde,
--- seulement affichee ; la meme unite : vie, puissance et textes seulement
-ns.Every(0.25, function()
-    local f = frames.targettarget
+-- la cible de la cible (et celle de la focalisation) n a pas d evenement
+-- fiable : relue 4 fois par seconde, seulement affichee ; la meme unite :
+-- vie, puissance et textes seulement
+local function pollTarget(f)
     if not (f and f:IsVisible()) then return end
-    local ok, g = pcall(UnitGUID, "targettarget")
+    local ok, g = pcall(UnitGUID, f.unit)
     if ok and g and not issecret(g) and g == f.totGUID then
         updateInfo(f)
         updateHealth(f)
@@ -1566,6 +1598,10 @@ ns.Every(0.25, function()
     end
     f.totGUID = (ok and g and not issecret(g)) and g or nil
     updateAll(f)
+end
+ns.Every(0.25, function()
+    pollTarget(frames.targettarget)
+    pollTarget(frames.focustarget)
 end, "Cadres : cible de la cible", "cadres")
 
 -- module "cadres" : editeur de tous les cadres (Cadres/Editeur.lua)

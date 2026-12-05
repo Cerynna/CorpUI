@@ -31,6 +31,7 @@ local FRAMES = {
     { key = "target", label = "FRAMES_TARGET" },
     { key = "targettarget", label = "FRAMES_TOT" },
     { key = "focus", label = "FRAMES_FOCUS" },
+    { key = "focustarget", label = "FRAMES_FOT" },
     { key = "pet", label = "FRAMES_PET" },
     { key = "party", label = "UF_PARTY" },
     { key = "raid", label = "UF_RAID" },
