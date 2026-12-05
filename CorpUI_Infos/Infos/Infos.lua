@@ -5,7 +5,8 @@
     CorpUIDB.info.extra), mis a jour chaque seconde :
       or, places libres dans les sacs, durabilite de l equipement (la plus
       basse), images par seconde, latence (domicile / monde), heure,
-      coordonnees, amis et membres de guilde en ligne.
+      coordonnees, amis et membres de guilde en ligne, pas du podometre
+      (CorpUI_Jeux : info cachee s il est absent ou coupe).
     Reglages : infos affichees et leur ordre, hauteur, taille du texte,
     espacement, largeur (auto ou fixe) et alignement, fond et son opacite,
     separateurs, visible au survol seulement, echelle.
@@ -152,6 +153,18 @@ local VALUE = {
         return grey(L.INFO_GUILD) .. " " .. white(online)
     end,
 }
+
+-- infos fournies par un autre addon : cachees s il est absent ou coupe
+-- (grisees dans les reglages) ; le choix enregistre du joueur est garde.
+-- pas : ns.Pedo n existe que si CorpUI_Jeux est charge, et le podometre a
+-- sa propre cle de module (page Modules)
+local function available(key)
+    if key == "pas" then
+        local P = ns.Pedo
+        return P ~= nil and P.InfoText ~= nil and ns.ModuleOn("podometre")
+    end
+    return true
+end
 
 -- valeurs lentes : relues sur leurs evenements (et toutes les 10 s par
 -- securite) ; les autres a chaque passage
@@ -634,7 +647,7 @@ local function refresh(B)
     local vals, nv = B.vals or {}, 0
     B.vals = vals
     for _, key in ipairs(c.order) do
-        if c.items[key] then
+        if c.items[key] and available(key) then
             local ok, txt = valueOf(key)
             nv = nv + 1
             vals[nv] = key .. "=" .. tostring(ok and txt or "?")
@@ -652,7 +665,7 @@ local function refresh(B)
     for k in pairs(B.spots) do B.spots[k] = nil end
     for _, key in ipairs(c.order) do
         local fs = B.texts[key]
-        if c.items[key] then
+        if c.items[key] and available(key) then
             local ok, txt = valueOf(key)
             fs:SetText(ok and txt or "?")
             fs:Show()
@@ -830,7 +843,7 @@ local function addBar()
         for key, on in pairs(confOf(i).items) do if on and confOf(i).enabled then used[key] = true end end
     end
     local c = { items = {} }
-    for _, key in ipairs(ITEMS) do if not used[key] then c.items[key] = true end end
+    for _, key in ipairs(ITEMS) do if not used[key] and available(key) then c.items[key] = true end end
     -- meme apparence que le bandeau 1 (pas sa place, sa largeur ni ses infos)
     for _, k in ipairs({ "height", "fontSize", "spacing", "backdrop", "alpha", "separators", "scale", "clicks", "tooltips" }) do
         c[k] = db[k]
@@ -967,9 +980,14 @@ local function buildWindow()
         local c = cur()
         for i, row in ipairs(rows) do
             local key = c.order[i]
-            row.check.label:SetText(L["INFO_" .. strupper(key) .. "_NAME"])
+            -- info d un addon absent ou coupe : grisee, marquee "coupe"
+            local on = available(key)
+            local name = L["INFO_" .. strupper(key) .. "_NAME"]
+            row.check.label:SetText(on and name or string.format(L.INFO_ITEM_OFF, name))
             row.check:SetHitRectInsets(0, -(row.check.label:GetStringWidth() + 4), 0, 0)
             row.check:SetChecked(c.items[key])
+            row.check:SetEnabled(on)
+            row.check:SetAlpha(on and 1 or 0.5)
             row.up:SetEnabled(i > 1)
             row.down:SetEnabled(i < #c.order)
         end
