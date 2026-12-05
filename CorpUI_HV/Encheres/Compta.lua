@@ -185,7 +185,7 @@ local function scanInbox()
     local canPat = subjectPattern(AUCTION_REMOVED_MAIL_SUBJECT)
     local mails = {}             -- { tx, parts, expiry } : courriers de l HV lus
     for i = 1, n do
-        local ok, _, _, sender, subject, money, _, daysLeft = pcall(GetInboxHeaderInfo, i)
+        local ok, _, _, sender, subject, money, _, daysLeft, itemCount, _, _, _, _, _, firstQty = pcall(GetInboxHeaderInfo, i)
         daysLeft = ok and num(daysLeft)
         if daysLeft then
             local expiry = now + daysLeft * 86400
@@ -210,13 +210,27 @@ local function scanInbox()
             end
             if tx then
                 -- objet joint (achat, expiree, annulee) : son numero et sa quantite
+                local back, gotQ = tx.k == "expired" or tx.k == "cancel", false
                 if tx.k ~= "sale" and type(GetInboxItem) == "function" then
                     local okG, _, id, _, q = pcall(GetInboxItem, i, 1)
                     if okG and num(id) then
                         tx.id = id
-                        if tx.k ~= "buy" and num(q) then tx.q = q end
+                        if back and num(q) then tx.q, gotQ = q, true end
                     end
                 end
+                -- objet rendu (expiree, annulee) : la quantite fait partie de
+                -- la cle. Objet deja retire (le courrier reste affiche un
+                -- moment, sans piece jointe) : rien a compter, il l a ete a
+                -- la lecture d avant ; sinon la quantite retombait a 1 et le
+                -- courrier etait compte une seconde fois (05/12). Quantite
+                -- illisible (objet pas encore charge) : lu a la prochaine fois.
+                if back then
+                    local nItems, fq = num(itemCount), num(firstQty)
+                    if not gotQ and fq and fq > 0 then tx.q, gotQ = fq, true end
+                    if nItems == 0 or not gotQ then tx = nil end
+                end
+            end
+            if tx then
                 -- vente : l argent qu elle rapporte (prix - commission + depot,
                 -- egal a l or joint), pas l or encore joint : une fois l or
                 -- pris, le courrier reste affiche un moment a 0 et etait
