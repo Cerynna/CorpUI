@@ -1625,11 +1625,11 @@ function ns.FramesOpt.Healers(parent, y)
     hcheck(L.GROUP_HEAL_AGGRO, "aggro")
     hcheck(L.GROUP_HEAL_ROLE, "role")
     hcheck(L.GROUP_HEAL_LEADER, "leader")
-    hcheck(L.GROUP_HEAL_MARKER, "marker")
     heal:Number(L.GROUP_RANGE_ALPHA, function() return hs.rangeAlpha or 45 end, function(v) hs.rangeAlpha = v end, 0, 100, 5)
     heal:EndColumns()
-    -- marqueur de raid : place, taille, decalage, opacite (16/10)
+    -- icone de raid : la case, puis place, taille, decalage, opacite (16/10)
     heal:Header(L.FRAMES_MARK_HEAD)
+    hcheck(L.FRAMES_MARK_SHOW, "marker")
     heal:Columns(2)
     local posNames = {}
     for _, p in ipairs(ns.RAID_MARK_POS) do posNames[p] = L["MARK_POS_" .. p:upper()] end
