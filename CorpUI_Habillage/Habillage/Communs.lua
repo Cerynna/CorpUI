@@ -100,7 +100,7 @@ local BUDGET = 800      -- cadres examines au plus par fenetre et par parcours
 
 -- fenetres dont les controles restent a Blizzard (options du jeu : des
 -- centaines de controles recycles a chaque page)
-local SKIP_WINDOWS = { SettingsPanel = true, KeyBindingFrame = true }
+local SKIP_WINDOWS = { SettingsPanel = true }
 -- fenetres annexes absentes de Fenetres.lua (parent UIParent), par groupe :
 -- dialogues de Blizzard_Communities habilles par Communautes.lua, dont les
 -- menus (delai d expiration, nombre d utilisations, objectif, langue...)

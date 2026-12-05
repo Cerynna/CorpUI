@@ -71,13 +71,11 @@ ns.SKIN_GROUPS = {
     } },
 
     -- grimoire et talents (Blizzard_PlayerSpells, charge a la demande)
-    -- le detail du grimoire est repris par Grimoire.lua (Skins ne descend
-    -- pas dans SpellBookFrame : parchemin eteint, panneaux a nous)
+    -- le detail du grimoire (PlayerSpellsFrame.SpellBookFrame, sans nom
+    -- global sous Camelot) est repris par Grimoire.lua ; Skins n y descend
+    -- pas, d ou depth = 3 (parchemin eteint, panneaux a nous)
     { key = "spells", label = "SKINS_G_SPELLS", windows = {
         { "PlayerSpellsFrame", depth = 3 },
-        { "SpellBookFrame" },
-        { "TalentFrame" },
-        { "PlayerTalentFrame" },
     } },
 
     -- carte du monde et journal de quetes : cadre exterieur seulement,
@@ -107,7 +105,6 @@ ns.SKIN_GROUPS = {
         { "PetitionFrame", keep = true },
         { "GuildRegistrarFrame", keep = true },
         { "PetStableFrame" },
-        { "StableFrame" },
     } },
 
     -- social : amis, guilde / communautes, recherche de groupe, calendrier
@@ -120,11 +117,9 @@ ns.SKIN_GROUPS = {
         -- repris par Canaux.lua, Skins.lua ne fait que le cadre
         { "ChannelFrame", depth = 0 },
         { "CommunitiesFrame", depth = 3 },
-        { "GuildFrame" },
         -- recherche de groupe facon Vanilla (Blizzard_GroupFinder_VanillaStyle) :
         -- la zone cliquable s arrete 30 px avant la droite, 74 px avant le bas
         { "LFGParentFrame", inset = { 0, 0, 30, 74 } },
-        { "PVEFrame" },
         { "CalendarFrame", keep = true, fade = CALENDAR_BORDER, noHead = true, depth = 1,
           close = "G:CalendarCloseButton" },
     } },
@@ -136,7 +131,6 @@ ns.SKIN_GROUPS = {
         { "MailFrame" },
         { "OpenMailFrame", keep = true },
         { "AuctionHouseFrame", depth = 4 },
-        { "AuctionFrame" },
         { "TradeFrame" },
         { "GuildBankFrame" },
         { "LootFrame" },
@@ -146,8 +140,6 @@ ns.SKIN_GROUPS = {
     { key = "prof", label = "SKINS_G_PROF", windows = {
         { "ProfessionsFrame", depth = 3 },
         { "ProfessionsBookFrame" },
-        { "TradeSkillFrame" },
-        { "CraftFrame" },
         { "ClassTrainerFrame" },
     } },
 
@@ -159,10 +151,7 @@ ns.SKIN_GROUPS = {
         { "MacroFrame" },
         { "ChatConfigFrame" },
         { "HelpFrame" },
-        { "KeyBindingFrame" },
         { "CollectionsJournal" },
-        { "EncounterJournal" },
-        { "WardrobeFrame" },
         { "TimeManagerFrame" },
     } },
 
