@@ -184,24 +184,50 @@ AH.LedgerScanMail = scanInbox
 -- objet, prix, quantite, commission et depot, a moins de 31 jours) : une
 -- seule gardee (la premiere, avec le nom de l acheteur). Et operations de plus de 90 jours : retirees.
 local TX_DAYS = 90
+-- 05/12 : en un seul passage. Avant, chaque vente sans acheteur (presque
+-- toutes sur ce client) relisait toutes les operations des 31 jours
+-- suivants : 3 000 operations = des millions de tours, "script ran too
+-- long" a la connexion. Les ventes avec acheteur sont d abord rangees par
+-- signature (perso, objet, prix, quantite, commission, depot), dans l ordre.
+local function saleSig(a)
+    return table.concat({ tostring(a.char), tostring(a.item), tostring(a.p), tostring(a.q or 1),
+                          tostring(a.fee or 0), tostring(a.dep or 0) }, "\1")
+end
 local function cleanLedger()
     local r = ledger()
     if not r or type(r.tx) ~= "table" then return 0, 0 end
-    local function same(a, b)
-        return a.k == "sale" and b.k == "sale" and a.item == b.item and a.p == b.p and (a.q or 1) == (b.q or 1)
-            and (a.fee or 0) == (b.fee or 0) and (a.dep or 0) == (b.dep or 0) and a.char == b.char
+    local list = r.tx
+    local named, from = {}, {}     -- signature -> indices des ventes avec acheteur ; premier encore utile
+    for j = 1, #list do
+        local b = list[j]
+        if b.k == "sale" and b.who and b.who ~= "" then
+            local s = saleSig(b)
+            local l = named[s]
+            if not l then l = {} named[s] = l from[s] = 1 end
+            l[#l + 1] = j
+        end
     end
-    local drop, used = {}, {}
-    for i, a in ipairs(r.tx) do
+    local drop = {}
+    for i = 1, #list do
+        local a = list[i]
         if a.k == "sale" and (a.who == nil or a.who == "") then
-            for j = i + 1, #r.tx do
-                local b = r.tx[j]
-                if (b.t or 0) - (a.t or 0) > 31 * 86400 then break end
-                if not used[j] and not drop[j] and b.who and b.who ~= "" and same(a, b) then
-                    -- la premiere garde sa date et prend le nom de l acheteur
-                    a.who = b.who
-                    drop[j], used[j] = true, true
-                    break
+            local s = saleSig(a)
+            local l = named[s]
+            if l then
+                -- les ventes avec acheteur d avant celle-ci ne servent plus
+                local p = from[s]
+                while l[p] and l[p] <= i do p = p + 1 end
+                from[s] = p
+                for q = p, #l do
+                    local j = l[q]
+                    local b = list[j]
+                    if (b.t or 0) - (a.t or 0) > 31 * 86400 then break end
+                    if not drop[j] then
+                        -- la premiere garde sa date et prend le nom de l acheteur
+                        a.who = b.who
+                        drop[j] = true
+                        break
+                    end
                 end
             end
         end
@@ -697,18 +723,36 @@ end)
 
 local ev = CreateFrame("Frame")
 local scanQueued = false
+-- Menage de connexion (05/12) : une tache par passage, a 0,2 s d ecart.
+-- Avant, les six dans un seul minuteur : la compta trop longue coupee par le
+-- jeu, la purge des vieux prix de l HV qui suivait ne se faisait pas. Jamais
+-- en combat (un /reload en raid) : la file reprend a la sortie du combat.
+local loginTasks
+local taskTimer = false
+local function nextTask()
+    taskTimer = false
+    if not loginTasks or InCombatLockdown() then return end
+    local fn = table.remove(loginTasks, 1)
+    if not fn then loginTasks = nil return end
+    -- la suivante est posee avant : une erreur ici n arrete pas la file
+    taskTimer = true
+    C_Timer.After(0.2, nextTask)
+    fn()
+end
+
 ev:SetScript("OnEvent", function(_, event)
     if ns.ModuleOff("hv", ev) then return end
     if event == "PLAYER_LOGIN" then
         lastMoney = num(call(GetMoney))
-        C_Timer.After(5, function()
-            dropLogoutZeros()
-            compactGold()
-            recordGold()
-            purgeSeen()
-            cleanLedger()
-            if ns.AHPurgeOld then ns.AHPurgeOld() end
-        end)
+        loginTasks = { dropLogoutZeros, compactGold, recordGold, purgeSeen, cleanLedger,
+                       function() if ns.AHPurgeOld then ns.AHPurgeOld() end end }
+        taskTimer = true
+        C_Timer.After(5, nextTask)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if loginTasks and not taskTimer then
+            taskTimer = true
+            C_Timer.After(1, nextTask)
+        end
     elseif event == "PLAYER_MONEY" then
         onMoney()
         recordGold()
@@ -726,7 +770,7 @@ ev:SetScript("OnEvent", function(_, event)
         onAuctionEvent("cancelfee")
     end
 end)
-for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_MONEY", "MAIL_INBOX_UPDATE", "MAIL_SHOW",
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "PLAYER_MONEY", "MAIL_INBOX_UPDATE", "MAIL_SHOW",
                      "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_CANCELED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
