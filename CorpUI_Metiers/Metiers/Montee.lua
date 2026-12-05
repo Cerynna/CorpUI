@@ -14,7 +14,10 @@
     Prix d un composant : chez un marchand (prix releve a chaque visite,
     ou fourniture connue : fils, flux, fioles, epices, teintures...), sinon
     la valeur du marche du module Hotel des ventes ; ce que tu recoltes
-    toi-meme (herboristerie, minage, depecage) compte comme gratuit (option).
+    toi-meme (herboristerie, minage, depecage) compte comme gratuit (option),
+    ainsi que ce que tu en tires avec des fournitures seulement (barres
+    fondues, cuirs convertis, peaux traitees), pas un objet fait avec un
+    composant paye (barre d arcanite, cuir enchante...).
 
     Affichage :
       - a droite de chaque ligne de la liste des recettes de Blizzard :
@@ -166,17 +169,76 @@ local function gatherProfs()
     return out
 end
 
+-- objet de la sous-classe d un metier de recolte que tu as
+local function gatheredClass(item, gathered)
+    local e = S.Item(item)
+    return (e and e.cls == 7 and GATHER[e.sub] and gathered[GATHER[e.sub]]) and true or false
+end
+
+-- recettes qui produisent chaque objet (Donnees.lua) : index construit une
+-- fois, a la demande
+local producers
+local function producersOf(item)
+    if not producers then
+        producers = {}
+        for id, raw in pairs(ns.CraftData and ns.CraftData.recipes or {}) do
+            local out = type(raw) == "string" and tonumber(raw:match("^[^,]*,[^,]*,[^,]*,[^,]*,(%d+)"))
+            if out and out > 0 then
+                local t = producers[out] or {}
+                t[#t + 1] = id
+                producers[out] = t
+            end
+        end
+    end
+    return producers[item]
+end
+
+-- gratuit pour toi : un objet de recolte (gatheredClass) que tu obtiens
+-- toi-meme : jamais fabrique (recolte pure), ou fait par une recette qui
+-- ne demande que des objets de recolte et des fournitures (VENDOR) :
+-- barres fondues, cuirs convertis, peaux traitees. Pas un objet fait avec
+-- un composant paye (barre d arcanite, barre de thorium enchantee, cuir
+-- enchante). Un seul niveau : pas de boucle (transmutations reciproques)
+local function selfGathered(item, gathered)
+    if not gatheredClass(item, gathered) then return false end
+    local list = producersOf(item)
+    if not list then return true end
+    for _, id in ipairs(list) do
+        local r = S.Recipe(id)
+        local ok = r ~= nil and #r.reagents > 0
+        for _, g in ipairs(ok and r.reagents or {}) do
+            if not (VENDOR[g[1]] or gatheredClass(g[1], gathered)) then
+                ok = false
+                break
+            end
+        end
+        if ok then return true end
+    end
+    return false
+end
+
+-- prix marchand d un objet (cuivre par unite) : releve a chaque visite,
+-- sinon fourniture connue (VENDOR, prix d achat de la base) ; nil sinon.
+-- Source commune : S.Price, Dez.lua, la file (File.lua : benefice, acheter
+-- ou fabriquer, courses)
+function S.VendorPrice(item)
+    local d = DB()
+    local seen = d and type(d.vendor) == "table" and num(d.vendor[item])
+    if seen and seen > 0 then return seen end
+    local e = S.Item(item)
+    if e and e.buy > 0 and VENDOR[item] then return e.buy / e.stack end
+end
+
 -- prix unitaire d un objet (cuivre) et sa source : "vendor", "free", "ah" ;
 -- nil si inconnu
 function S.Price(item, gathered)
     local d = DB()
     local e = S.Item(item)
-    local seen = d and d.vendor and d.vendor[item]
-    if seen then return seen, "vendor" end
-    if e and e.buy > 0 and VENDOR[item] then return e.buy / e.stack, "vendor" end
+    local vp = S.VendorPrice(item)
+    if vp then return vp, "vendor" end
     if d and d.freeGathered ~= false and e and e.cls == 7 and GATHER[e.sub] then
         gathered = gathered or gatherProfs()
-        if gathered[GATHER[e.sub]] then return 0, "free" end
+        if selfGathered(item, gathered) then return 0, "free" end
     end
     if type(ns.AHPrice) == "function" then
         local p = call(ns.AHPrice, item)

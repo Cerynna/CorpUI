@@ -683,3 +683,17 @@ ns.AddStrings({
         CRAFT_PV_NODATA = "이익: ? (경매 가격 없음: 검색하세요)",
     },
 })
+
+-- Courses : ligne au prix marchand connu (fils, sel, flux, fioles...) (05/12)
+ns.AddStrings({
+    enUS = { SHOP_COST_VENDOR = "Vendor cost" },
+    frFR = { SHOP_COST_VENDOR = "Coût marchand" },
+    deDE = { SHOP_COST_VENDOR = "Händlerkosten" },
+    esES = { SHOP_COST_VENDOR = "Coste en vendedor" },
+    ptBR = { SHOP_COST_VENDOR = "Custo no vendedor" },
+    itIT = { SHOP_COST_VENDOR = "Costo dal mercante" },
+    ruRU = { SHOP_COST_VENDOR = "Стоимость у торговца" },
+    zhCN = { SHOP_COST_VENDOR = "商人成本" },
+    zhTW = { SHOP_COST_VENDOR = "商人成本" },
+    koKR = { SHOP_COST_VENDOR = "상인 비용" },
+})

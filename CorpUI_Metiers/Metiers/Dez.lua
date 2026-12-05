@@ -88,13 +88,10 @@ end
 -- Calcul
 ---------------------------------------------------------------------------
 
--- prix marchand d une fourniture (releve chez un marchand, ou connue)
+-- prix marchand d une fourniture (releve chez un marchand, ou connue) :
+-- source commune Montee.lua S.VendorPrice
 local function vendorPrice(item)
-    local d = DB()
-    local seen = d and type(d.vendor) == "table" and num(d.vendor[item])
-    if seen then return seen end
-    local e = S and S.Item and S.Item(item)
-    if e and e.buy > 0 and S.VENDOR and S.VENDOR[item] then return e.buy / e.stack end
+    return num(S and S.VendorPrice and S.VendorPrice(item))
 end
 
 -- composants de n fabrications, tous achetes : cout total (composants qui

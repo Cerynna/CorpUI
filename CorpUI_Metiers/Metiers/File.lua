@@ -21,10 +21,13 @@
     recette deja en file y gagne des fabrications (une ligne par recette).
     Acheter ou fabriquer (option ahChoice, module Encheres) : un composant
     manquant fabricable n est fabrique que si c est moins cher que de
-    l acheter, d apres l echelle des prix HV (ns.AHCost) : achat direct du
-    manque contre achat des composants qui manqueraient a la fabrication
-    (apres sacs, banque et file), chacun pour les exemplaires en plus de
-    ce que la file achete deja. Une borne basse (echelle courte, scan sans
+    l acheter, d apres le prix marchand connu (fils, sel, flux, fioles...,
+    Montee.lua S.VendorPrice) sinon l echelle des prix HV (ns.AHCost) :
+    achat direct du manque contre achat des composants qui manqueraient a
+    la fabrication (apres sacs, banque et file), chacun pour les exemplaires
+    en plus de ce que la file achete deja. Une recette d un metier
+    abandonne (encore dans l index) ne sert plus de sous-composant
+    (M.Producer, metiers du livre). Une borne basse (echelle courte, scan sans
     echelle) ne decide que si elle suffit a conclure. Fabrique aussi si
     l achat est impossible (pas de prix, pas assez en vente) ou sans
     conclusion (comportement d avant) ; meme choix a chaque niveau en "all".
@@ -44,7 +47,8 @@
     n a pas de prix ou est illisible (rouge "perte X+" si la borne est deja
     negative), le cout seul si le produit n en a pas. Brut : la commission
     de l HV n est pas deduite (dit dans l infobulle). Cout des composants :
-    les N x quantite moins chers de l echelle des prix ; une estimation
+    le prix marchand connu (exact), sinon les N x quantite moins chers de
+    l echelle des prix ; une estimation
     (pas assez en vente, scan sans echelle) est une borne basse du cout :
     meme traitement qu un composant sans prix ("max", "+").
 
@@ -284,11 +288,55 @@ function M.Index(force)
 end
 function M.ForgetIndex() wipe(indexed) end
 
--- recette du personnage qui produit cet objet
+-- metiers du livre des metiers (GetProfessions : principaux, secourisme,
+-- peche, cuisine), seuls juges ici : les autres (poisons...) ne sont
+-- jamais exclus
+local BOOK_LINES = { [129] = true, [164] = true, [165] = true, [171] = true, [182] = true, [185] = true,
+                     [186] = true, [197] = true, [202] = true, [333] = true, [356] = true, [393] = true }
+
+-- metiers du personnage : { lines = { ligne = vrai }, names = { nom = vrai } },
+-- relus au plus une fois par image ; nil si la liste est illisible ou vide
+-- (API absente, valeurs secretes, pas encore chargee)
+local profsAt, profsSeen
+local function ownProfs()
+    local now = GetTime()
+    if profsAt == now then return profsSeen end
+    profsAt, profsSeen = now, nil
+    if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return nil end
+    local res = { pcall(GetProfessions) }
+    if not res[1] then return nil end
+    local set, any = { lines = {}, names = {} }, false
+    -- jusqu a 7 valeurs, avec des trous (metier absent : nil)
+    for i = 2, 8 do
+        local idx = num(res[i])
+        if idx then
+            -- 1re valeur : le nom, 7e : la ligne de competence (186 minage...)
+            local ok, name, _, _, _, _, _, line = pcall(GetProfessionInfo, idx)
+            line, name = ok and num(line), ok and str(name)
+            if line then set.lines[line], any = true, true end
+            if name then set.names[name], any = true, true end
+        end
+    end
+    if any then profsSeen = set end
+    return profsSeen
+end
+
+-- metier d une recette encore appris ? Une recette d un metier abandonne
+-- reste dans l index (rien ne le vide) : elle ne doit plus servir. Vrai
+-- dans le doute (liste illisible, metier hors du livre, metier inconnu) ;
+-- la ligne ou le nom suffit
+local function ownsProf(skill, prof)
+    if not (skill and BOOK_LINES[skill]) then return true end
+    local p = ownProfs()
+    if not p then return true end
+    return (p.lines[skill] or (prof and p.names[prof])) and true or false
+end
+
+-- recette du personnage qui produit cet objet (metier toujours appris)
 function M.Producer(item)
     local id = known()[item]
     local r = id and db.recipes[id]
-    if r and r.out == item and not r.special then return id, r end
+    if r and r.out == item and not r.special and ownsProf(r.skill, r.prof) then return id, r end
 end
 
 -- recette apprise ? (faux seulement si le jeu le dit clairement : la liste
@@ -447,6 +495,21 @@ local function ahSeen(item)
 end
 M.AHSeen = ahSeen
 
+-- prix marchand d un objet (cuivre par unite, exact, sans limite) : releve
+-- chez un marchand, ou fourniture connue (fils, sel, flux, fioles...) ;
+-- source commune Montee.lua S.VendorPrice (chargee apres nous : lue a
+-- l appel). nil sinon. Passe avant l HV dans le benefice, le choix
+-- acheter / fabriquer et les courses, comme dans les onglets Montee et Dez.
+local function vendorUnit(item)
+    local S = ns.CraftSkill
+    local fn = S and S.VendorPrice
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, item)
+    v = ok and amount(v)
+    if v and v > 0 then return v end
+end
+M.VendorUnit = vendorUnit
+
 -- cout HV des exemplaires base+1 a base+n quand la file en achete deja
 -- "base" (cuivre NON arrondi) : cout, borne (vrai : borne basse), assez
 -- (faux : moins de base+n en vente au dernier scan). Echelle trop courte
@@ -574,7 +637,8 @@ end
 -- la file achete deja (marginal : un ajout ne revoit pas les lots les
 -- moins chers deja pris). Achat : les "missing" suivants de l echelle.
 -- Fabrication : ce qui manquerait en plus de chaque composant de sr pour
--- ceil(missing / yield) fabrications, achete a l HV. On achete si l achat
+-- ceil(missing / yield) fabrications, achete a l HV. Un objet au prix
+-- marchand connu (vendorUnit) compte a ce prix, exact. On achete si l achat
 -- est exact et ne coute pas plus que la fabrication (meme bornee par le
 -- bas : echelle courte, scan sans echelle) ; on fabrique si la fabrication
 -- est exacte et moins chere que l achat (meme borne basse). Sinon (option
@@ -591,7 +655,14 @@ local function craftOrBuy(item, missing, sr, pend)
         local bags, bank = M.Have(it)
         return math.max(0, (need[it] or 0) + (pend[it] or 0) + (extra or 0) - (made[it] or 0) - bags - bank)
     end
-    local buy, buyLow, enough = marginal(item, math.max(0, bought(item) - missing), missing)
+    -- prix marchand connu : exact et sans limite, avant l echelle HV
+    local buy, buyLow, enough
+    local vend = vendorUnit(item)
+    if vend then
+        buy, buyLow, enough = vend * missing, false, true
+    else
+        buy, buyLow, enough = marginal(item, math.max(0, bought(item) - missing), missing)
+    end
     if not buy or not enough then return true end
     local crafts = math.ceil(missing / math.max(1, sr.yield or 1))
     local craft, craftLow = 0, false
@@ -600,7 +671,13 @@ local function craftOrBuy(item, missing, sr, pend)
         local before = bought(it)
         local short = bought(it, rg[2] * crafts) - before
         if short > 0 then
-            local c, low, ok = marginal(it, before, short)
+            local c, low, ok
+            local v = vendorUnit(it)
+            if v then
+                c, low, ok = v * short, false, true
+            else
+                c, low, ok = marginal(it, before, short)
+            end
             if not c then return true end
             craft = craft + c
             if low or not ok then craftLow = true end
@@ -805,13 +882,15 @@ end
 -- bilan HV de n fabrications (1 par defaut), ramene a UNE fabrication
 -- (cuivre non arrondi, on arrondit a l affichage ; x n = total exact) :
 -- parts = { { objet, qte, prix moyen ou nil, prix = cout de fabrication,
--- estimation } }, cost = cout des composants qui ont un prix, missing =
--- nombre de composants sans prix ou illisibles, unit = prix du produit,
+-- estimation, prix marchand } }, cost = cout des composants qui ont un
+-- prix, missing = nombre de composants sans prix ou illisibles, unit = prix
+-- du produit,
 -- value = unit x yield (produit consomme par la file : cette part au cout
 -- de son achat a l HV, rebuy), profit = value - cost (seulement si tout est
 -- connu, sans estimation), est = un cout estime, age = plus vieux prix
 -- pris, known = au moins un prix, sub = un composant est fabrique par la
--- file. Cout d un composant : ses qte x n exemplaires les moins chers de
+-- file. Cout d un composant : son prix marchand s il est connu (fils, sel,
+-- flux, fioles... : exact), sinon ses qte x n exemplaires les moins chers de
 -- l echelle des prix ; pas assez en vente : le reste au prix moyen deja
 -- pris, et scan sans echelle : prix minimum x quantite ; ces estimations
 -- sont des bornes basses (est). Un composant fabrique par la file compte a
@@ -832,9 +911,15 @@ function M.Profit(id, n, flat)
     for _, g in ipairs(r.reagents or {}) do
         local qty = g[2] * n
         local p, age, est
-        local total, got, a, e = ahCost(g[1], qty)
-        if total and got > 0 then
-            p, age, est = total / got, a, e or got < qty
+        -- fourniture de marchand (prix connu, exact) avant l echelle HV
+        local vend = vendorUnit(g[1])
+        if vend then
+            p, est = vend, false
+        else
+            local total, got, a, e = ahCost(g[1], qty)
+            if total and got > 0 then
+                p, age, est = total / got, a, e or got < qty
+            end
         end
         local maker, makerN
         if not flat then maker, makerN = queuedMaker(g[1], id) end
@@ -848,7 +933,7 @@ function M.Profit(id, n, flat)
                 end
             end
         end
-        res.parts[#res.parts + 1] = { g[1], g[2], p, craft, est }
+        res.parts[#res.parts + 1] = { g[1], g[2], p, craft, est, vend ~= nil }
         if p then
             res.cost = res.cost + p * g[2]
             if est then res.est = true end
@@ -924,8 +1009,9 @@ local function profitTooltip(t, e)
     for _, part in ipairs(pr.parts) do
         local item, q, p = part[1], part[2], part[3]
         -- "*" : cout de fabrication dans la file (pas de prix HV) ;
-        -- "+" : estimation, au moins ce montant
-        local right = p and (q .. " x " .. exact(p) .. (part[4] and "*" or "") .. " = " .. money(p * q) .. (part[5] and "+" or ""))
+        -- "+" : estimation, au moins ce montant ; prix marchand : dit en gris
+        local right = p and (q .. " x " .. exact(p) .. (part[4] and "*" or "") .. " = " .. money(p * q) .. (part[5] and "+" or "")
+            .. (part[6] and (" |cff909090" .. L.SKILL_SRC_VENDOR .. "|r") or ""))
             or (q .. " x ?")
         t:AddDoubleLine(ns.ItemName(item) or ("item:" .. item), right, T[1], T[2], T[3], 1, 1, 1)
     end
@@ -1582,7 +1668,10 @@ local function buildPane()
     expander:SetSize(22, 22)
     expander:Hide()
 
-    showTab((db.pane.tab == "shop" or db.pane.tab == "dez") and db.pane.tab or "queue")
+    -- onglet de la derniere fois (File, Courses, Montee, Dez), s il existe
+    -- dans cette version ; sinon la file
+    local saved = db.pane.tab
+    showTab(tabs[saved] and saved or "queue")
 end
 
 table.insert(M.listeners, refreshQueue)

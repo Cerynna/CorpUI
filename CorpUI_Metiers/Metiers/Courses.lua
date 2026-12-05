@@ -27,7 +27,8 @@
         des resultats est a l ecran (sinon le joueur clique Rechercher) ;
         aucun achat ;
       - cout HV estime de chaque ligne a acheter et leur total (echelle
-        des prix du module Encheres, option ahProfit).
+        des prix du module Encheres, option ahProfit) ; une fourniture au
+        prix marchand connu (fils, sel, flux, fioles...) compte a ce prix.
     Rien en combat.
 ----------------------------------------------------------------------------]]
 
@@ -84,7 +85,7 @@ M.AltsWith = altsWith
 local RANK = { buy = 1, alt = 2, bank = 3, ok = 4 }
 
 -- { { id, total, made, req, bags, bank, missing, pull, alts, altN, state,
---     cost, costLow, costN, costSeen, costEst } }
+--     cost, costLow, costN, costSeen, costEst, costVendor } }
 -- total = consomme par la file ; made = dont fabrique par elle ; req = le
 -- reste, a tirer des sacs, de la banque ou a acheter. state : "buy"
 -- (manque), "alt" (manque que les rerolls couvrent), "bank" (a prendre en
@@ -93,7 +94,9 @@ local RANK = { buy = 1, alt = 2, bank = 3, ok = 4 }
 -- (au-dela de l echelle, au moins le prix de son dernier niveau), costLow
 -- = c est une borne basse, costN = exemplaires couverts par l echelle,
 -- costSeen = exemplaires en vente au dernier scan, costEst = scan sans
--- echelle (prix minimum x quantite).
+-- echelle (prix minimum x quantite). Fourniture au prix marchand connu
+-- (fils, sel, flux, fioles... : M.VendorUnit) : cost = ce prix x missing,
+-- exact, costVendor vrai.
 function M.ShoppingList()
     local list = {}
     if not M.DB() then return list end
@@ -113,10 +116,17 @@ function M.ShoppingList()
             it.state = (it.pull > 0) and "bank" or "ok"
         end
         if priced and it.state == "buy" then
-            local c, low = M.AHMarginal(id, 0, it.missing)
-            local _, got, _, est = M.AHCost(id, it.missing)
-            if c and got and got > 0 then
-                it.cost, it.costLow, it.costN, it.costSeen, it.costEst = c, low, got, M.AHSeen(id), est
+            -- fourniture de marchand (prix connu : exact, sans limite)
+            -- avant l echelle HV
+            local v = M.VendorUnit and M.VendorUnit(id)
+            if v then
+                it.cost, it.costLow, it.costN, it.costVendor = v * it.missing, false, it.missing, true
+            else
+                local c, low = M.AHMarginal(id, 0, it.missing)
+                local _, got, _, est = M.AHCost(id, it.missing)
+                if c and got and got > 0 then
+                    it.cost, it.costLow, it.costN, it.costSeen, it.costEst = c, low, got, M.AHSeen(id), est
+                end
             end
         end
         list[#list + 1] = it
@@ -448,9 +458,10 @@ local function hex(r, g, b)
 end
 
 -- cout HV d une ligne a acheter : "~1po 42pa", "+" si c est une borne
--- basse (pas assez en vente ou echelle trop courte, scan sans echelle)
+-- basse (pas assez en vente ou echelle trop courte, scan sans echelle) ;
+-- prix marchand : exact, sans "~"
 local function costText(it)
-    return "~" .. (ns.AHMoney or ns.FormatMoney)(it.cost) .. (it.costLow and "+" or "")
+    return (it.costVendor and "" or "~") .. (ns.AHMoney or ns.FormatMoney)(it.cost) .. (it.costLow and "+" or "")
 end
 
 local function pillText(it)
@@ -507,7 +518,8 @@ local function rowTooltip(row)
     local r, g, b = tone(it.state)
     t:AddLine(pillText(it), r, g, b)
     if it.cost then
-        t:AddDoubleLine(L.SHOP_COST_LABEL, costText(it), 1, 1, 1, C.gold[1], C.gold[2], C.gold[3])
+        t:AddDoubleLine(it.costVendor and L.SHOP_COST_VENDOR or L.SHOP_COST_LABEL, costText(it), 1, 1, 1,
+            C.gold[1], C.gold[2], C.gold[3])
         -- pas assez en vente, ou assez mais echelle gardee plus courte
         if it.costSeen and it.costSeen < it.missing then
             t:AddLine(string.format(L.SHOP_COST_SHORT, it.costSeen, it.missing), 0.6, 0.6, 0.6, true)
