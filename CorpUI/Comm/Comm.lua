@@ -584,6 +584,9 @@ local pauseUntil = 0
 local function lockedDown()
     return C_ChatInfo ~= nil and yes(C_ChatInfo.InChatMessagingLockdown)
 end
+-- verrou des messages (combat restreint) : SendChatMessage d un addon y est
+-- bloque, et pcall n y change rien (ADDON_ACTION_BLOCKED)
+Comm.ChatLocked = lockedDown
 
 local pump = CreateFrame("Frame")
 pump:Hide()

@@ -966,6 +966,11 @@ function ns.Report()
         return
     end
     local chan = IsInRaid() and "RAID" or (IsInGroup() and "PARTY") or nil
+    -- verrou des messages (combat restreint) : le jeu bloquerait l envoi
+    if chan and ns.Comm and ns.Comm.ChatLocked and ns.Comm.ChatLocked() then
+        ns.Say(L.CHAT_LOCKED)
+        return
+    end
     for _, line in ipairs(lines) do
         if #line > 250 then line = line:sub(1, 247) .. "..." end
         if chan then
@@ -1202,7 +1207,15 @@ function events.UNIT_SPELLCAST_SENT(unit, target, _, spellID)
     if ns.db.rezAnnounce then
         local chan = IsInRaid() and "RAID" or (IsInGroup() and "PARTY") or nil
         local msg = string.format(L.REZ_MSG, rezName, target)
-        if chan then pcall(SendChatMessage, msg, chan) else ns.Say(msg) end
+        -- verrou des messages (combat restreint, ex. Renaissance en raid) :
+        -- SendChatMessage serait bloque malgre le pcall ; on le dit chez soi
+        if chan and ns.Comm and ns.Comm.ChatLocked and ns.Comm.ChatLocked() then
+            ns.Say(string.format(L.REZ_LOCKED, msg))
+        elseif chan then
+            pcall(SendChatMessage, msg, chan)
+        else
+            ns.Say(msg)
+        end
     end
     ns.Changed("buffs")
 end
