@@ -1688,8 +1688,12 @@ function ns.UF.SetText(fs, unit, kind, cur, max, mode)
     local okA, a = pcall(AbbreviateNumbers or tostring, cur)
     local okB, b = pcall(AbbreviateNumbers or tostring, max)
     if okA and okB then
-        local p = mode == "both" and ns.UF.Percent(unit, kind)
-        if p ~= nil and pcall(fs.SetFormattedText, fs, "%s / %s  %d%%", a, b, p) then return end
+        -- pourcentage seulement en "both" (sinon p vaudrait false et le
+        -- format echouerait a chaque appel)
+        if mode == "both" then
+            local p = ns.UF.Percent(unit, kind)
+            if p ~= nil and pcall(fs.SetFormattedText, fs, "%s / %s  %d%%", a, b, p) then return end
+        end
         if pcall(fs.SetFormattedText, fs, "%s / %s", a, b) then return end
     end
     if not pcall(fs.SetFormattedText, fs, "%d / %d", cur, max) then fs:SetText("") end

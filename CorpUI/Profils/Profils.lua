@@ -400,7 +400,9 @@ local function buildWindow()
             return
         end
         db.profiles[selected] = nil
-        for k, n in pairs(db.profileOf) do if n == selected then db.profileOf[k] = nil end end
+        -- ses utilisateurs passent sur le profil par defaut (nil les ferait
+        -- prendre pour de nouveaux personnages : assistant, chat refait)
+        for k, n in pairs(db.profileOf) do if n == selected then db.profileOf[k] = DEFAULT end end
         ns.Say(string.format(L.PROF_DELETED, selected))
         selected = db.activeProfile
         refresh()

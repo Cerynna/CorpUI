@@ -57,6 +57,7 @@ end
 
 -- fin (ou "Passer") : CorpUI installe, ce personnage aussi
 local function finish()
+    if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
     ns.root.installed = true
     if type(ns.root.setupPending) == "table" then ns.root.setupPending[ns.CharKey()] = nil end
     frame:Hide()
@@ -307,6 +308,29 @@ function ns.OpenInstall(m)
     if _G.CorpUIMain then _G.CorpUIMain:Hide() end
     frame:Show()
     show(1)
+end
+
+-- Combat : la fenetre contient un bouton securise (Suivant), le jeu refuse
+-- de la cacher ou de la deplacer en combat et Suivant y lancerait /reload.
+-- Elle se ferme a l entree en combat (juste avant le verrouillage, comme
+-- la fenetre CorpUI) et se rouvre a la sortie, a la meme etape. Pas de
+-- finish() : l installation n est pas notee comme faite.
+do
+    local resume
+    local combat = CreateFrame("Frame")
+    combat:RegisterEvent("PLAYER_REGEN_DISABLED")
+    combat:RegisterEvent("PLAYER_REGEN_ENABLED")
+    combat:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            if frame and frame:IsShown() then
+                resume = true
+                frame:Hide()
+            end
+        elseif resume then
+            resume = nil
+            if frame and not frame:IsShown() then frame:Show() end
+        end
+    end)
 end
 
 -- a la connexion : premier lancement, ou personnage qui decouvre CorpUI
