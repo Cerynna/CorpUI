@@ -1332,6 +1332,7 @@ local function buildWindow()
     form:Check(L.BAGS_OPT_ENABLE, function() return db.enabled end, function(v) db.enabled = v apply() end)
     form:Check(L.BAGS_OPT_BLIZZ, function() return db.hideBlizzard end, function(v) db.hideBlizzard = v apply() end)
     form:Gap(4)
+    form:Header(L.BAGS_H_LAYOUT)
     form:Columns(2)
     -- disposition (boutons securises) : refusee en combat, le curseur
     -- revient a la valeur enregistree
@@ -1354,6 +1355,7 @@ local function buildWindow()
             updateAll()
         end
     end
+    form:Header(L.BAGS_H_DISPLAY)
     form:Columns(2)
     form:Check(L.BAGS_OPT_QUALITY, function() return db.qualityBorder end, display("qualityBorder"))
     form:Check(L.BAGS_OPT_QUALITY_LOW, function() return db.qualityLow end, display("qualityLow"))
