@@ -122,7 +122,8 @@ local function cycleSpell(def, step)
 end
 
 -- Buff present sur le joueur parmi ces sorts ? -> present, secondes restantes
--- (nil si illisible : en combat, on garde l etat precedent)
+-- (nil si illisible : en combat, on garde l etat precedent ; le minuteur
+-- continue depuis la derniere expiration lue, voir update)
 local function buffState(def)
     local wanted = {}
     for _, list in ipairs({ def.spells, def.also or {} }) do
@@ -200,14 +201,32 @@ local function weaponEnchant(off)
     return nil
 end
 
+-- arme en main droite ? (illisible : on suppose que oui)
+local function hasMainhandWeapon()
+    if not GetInventoryItemID then return true end
+    local id = GetInventoryItemID("player", 16)
+    if issecret(id) then return true end
+    return id and true or false
+end
+
 local function weaponState(def)
     if def.weapon == "off" and not hasOffhandWeapon() then return true, nil, true end
+    if def.weapon == "main" and not hasMainhandWeapon() then return true, nil, true end   -- rien a enchanter
     return weaponEnchant(def.weapon == "off")
+end
+
+-- Poisons du voleur : rien avant le niveau 20 (competence Poisons pas
+-- encore apprise) ; niveau illisible : on affiche comme avant
+local function poisonsLearned()
+    local lv = UnitLevel("player")
+    if issecret(lv) or type(lv) ~= "number" or lv >= 20 then return true end
+    return known(2842)
 end
 
 -- Ce rappel est-il a afficher ? -> besoin, secondes restantes
 local function needs(def)
     if def.groupOnly and not IsInGroup() then return false end
+    if def.poison and not poisonsLearned() then return false end
     if not def.poison and not chosenSpell(def) then return false end   -- sort pas encore appris
     local present, left
     if def.weapon then present, left = weaponState(def) else present, left = buffState(def) end
@@ -304,6 +323,7 @@ local function update()
                 b:ClearAllPoints()
                 b:SetPoint("TOPLEFT", (i - 1) * (size + GAP), -HANDLE_H - 1)
                 b.def = e.def
+                b.expires = nil
                 if e.def.poison then
                     b:SetAttribute("type", nil)
                     b.icon:SetTexture(POISON_ICON)
@@ -319,6 +339,7 @@ local function update()
             for i = #list + 1, #buttons do
                 buttons[i]:Hide()
                 buttons[i].def = nil
+                buttons[i].expires = nil
             end
             bar:SetSize(math.max(1, #list) * (size + GAP) - GAP, size + HANDLE_H + 1)
             handle:SetWidth(bar:GetWidth())
@@ -329,7 +350,16 @@ local function update()
     -- minuteurs : toujours
     for _, b in ipairs(buttons) do
         if b:IsShown() and b.def then
-            local _, left = needs(b.def)
+            local need, left = needs(b.def)
+            local now = GetTime()
+            if need == nil then
+                -- illisible (auras refusees en combat) : on garde l etat, le
+                -- minuteur continue depuis la derniere expiration lue
+                left = b.expires and (b.expires - now) or nil
+                if left and left <= 0 then left = nil end
+            else
+                b.expires = left and (now + left) or nil
+            end
             b.time:SetText(left and ns.FormatTime(left) or "")
             b.icon:SetDesaturated(left == nil)
             if left == nil then
@@ -445,7 +475,11 @@ end
 
 -- libelle d un rappel dans la liste
 local function defLabel(d)
-    if d.poison then return d.weapon == "main" and L.REMIND_ROW_POISON_MH or L.REMIND_ROW_POISON_OH end
+    if d.poison then
+        local label = d.weapon == "main" and L.REMIND_ROW_POISON_MH or L.REMIND_ROW_POISON_OH
+        if not poisonsLearned() then label = string.format(L.REMIND_NOT_LEARNED, label) end
+        return label
+    end
     local id = chosenSpell(d) or (d.spells and d.spells[1])
     local name = id and ns.SpellName(id) or "?"
     if d.weapon then name = string.format(L.REMIND_WEAPON, name) end
@@ -536,7 +570,9 @@ local function buildWindow()
                 row.check:SetChecked(not off[d.key])
                 local id = not d.poison and (chosenSpell(d) or (d.spells and d.spells[1]))
                 row.icon:SetTexture(d.poison and POISON_ICON or (id and ns.SpellIcon(id)) or "Interface\\Icons\\INV_Misc_QuestionMark")
-                pcall(row.icon.SetDesaturated, row.icon, not d.poison and not chosenSpell(d))
+                local unlearned
+                if d.poison then unlearned = not poisonsLearned() else unlearned = not chosenSpell(d) end
+                pcall(row.icon.SetDesaturated, row.icon, unlearned)
                 row.name:SetText(defLabel(d))
                 local many = not d.poison and #knownSpells(d) > 1
                 row.select:SetShown(many and not d.custom)
