@@ -515,6 +515,8 @@ local function applyAttributes()
     pullB:SetAttribute("*macrotext1", cmd .. " " .. math.floor(db.pull))
     pullB:SetAttribute("*macrotext2", cmd .. " 0")
     pullB.idle:SetText(tostring(math.floor(db.pull)))
+    -- libelle des raccourcis rapides a la duree courante
+    pullB.bindLabel = L.MOD_RAID .. " - " .. string.format(L.RAID_PULL, math.floor(db.pull))
     convertB:SetAttribute("clickbutton", convertDelegate())
     assistB:SetAttribute("clickbutton", assistDelegate())
 end
