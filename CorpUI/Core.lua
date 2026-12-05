@@ -4045,7 +4045,8 @@ local function createMini()
 
     mini:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
-            local m = ns.modules[1]
+            -- la barre des buffs (avant le decoupage, le premier module inscrit)
+            local m = findModule("buffs")
             if m and m.Alt and ns.ModuleOn(m.command) then m.Alt() end
         else
             ns.ToggleMain()
@@ -4065,7 +4066,7 @@ local function createMini()
         local t = ns.Tooltip(self)
         t:AddLine(ns.TITLE)
         t:AddLine(L.MINI_HUB, 1, 1, 1)
-        t:AddLine(L.MINI_RIGHT, 1, 1, 1)
+        if findModule("buffs") and ns.ModuleOn("buffs") then t:AddLine(L.MINI_RIGHT, 1, 1, 1) end
         t:AddLine(L.MINI_DRAG, 0.6, 0.6, 0.6)
         t:Show()
     end)
