@@ -4,7 +4,7 @@ if CorpUI and next(ns) == nil then ns = CorpUI end   -- espace de noms du noyau 
 -- Textes du minuteur de coups blancs (Cadres\Coups.lua)
 ns.AddStrings({
     enUS = {
-        SWING_H_LOOK = "Appearance",
+        SWING_H_LOOK = "Swing timer appearance",
         SWING_BG = "Background opacity: %d%%",
         SWING_TEXT_SIZE = "Text size: %d",
         SWING_OPT_LABELS = "Weapon labels",
@@ -23,7 +23,7 @@ ns.AddStrings({
         SWING_HINT = "One bar per weapon, filling up to the next swing. \"When I swing\": nothing for a spellcaster. Attached, it takes the player frame's width; uncheck to move it (unlock the interface).",
     },
     frFR = {
-        SWING_H_LOOK = "Apparence",
+        SWING_H_LOOK = "Apparence des coups blancs",
         SWING_BG = "Opacité du fond : %d%%",
         SWING_TEXT_SIZE = "Taille du texte : %d",
         SWING_OPT_LABELS = "Nom des armes",
@@ -42,7 +42,7 @@ ns.AddStrings({
         SWING_HINT = "Une barre par arme, qui se remplit jusqu'au prochain coup. « Quand je frappe » : rien pour un lanceur de sorts. Accroché, il prend la largeur du cadre joueur ; décoche pour le déplacer (déverrouiller l'interface).",
     },
     deDE = {
-        SWING_H_LOOK = "Aussehen",
+        SWING_H_LOOK = "Aussehen des Swing-Timers",
         SWING_BG = "Hintergrund-Deckkraft: %d%%",
         SWING_TEXT_SIZE = "Textgröße: %d",
         SWING_OPT_LABELS = "Waffenbeschriftung",
@@ -61,7 +61,7 @@ ns.AddStrings({
         SWING_HINT = "Eine Leiste pro Waffe, die sich bis zum nächsten Schlag füllt. „Wenn ich zuschlage“: nichts für Zauberwirker. Angeheftet nimmt er die Breite des Spielerrahmens; abwählen, um ihn zu verschieben (Oberfläche entsperren).",
     },
     esES = {
-        SWING_H_LOOK = "Apariencia",
+        SWING_H_LOOK = "Apariencia del temporizador de golpes",
         SWING_BG = "Opacidad del fondo: %d%%",
         SWING_TEXT_SIZE = "Tamaño del texto: %d",
         SWING_OPT_LABELS = "Nombre de las armas",
@@ -80,7 +80,7 @@ ns.AddStrings({
         SWING_HINT = "Una barra por arma, que se llena hasta el próximo golpe. «Cuando golpeo»: nada para un lanzador de hechizos. Anclado, toma el ancho del marco del jugador; desmárcalo para moverlo (desbloquear la interfaz).",
     },
     ptBR = {
-        SWING_H_LOOK = "Aparência",
+        SWING_H_LOOK = "Aparência do temporizador de golpes",
         SWING_BG = "Opacidade do fundo: %d%%",
         SWING_TEXT_SIZE = "Tamanho do texto: %d",
         SWING_OPT_LABELS = "Nome das armas",
@@ -99,7 +99,7 @@ ns.AddStrings({
         SWING_HINT = "Uma barra por arma, que enche até o próximo golpe. \"Quando eu ataco\": nada para um conjurador. Ancorado, usa a largura do quadro do jogador; desmarque para movê-lo (desbloquear a interface).",
     },
     itIT = {
-        SWING_H_LOOK = "Aspetto",
+        SWING_H_LOOK = "Aspetto del timer dei colpi",
         SWING_BG = "Opacità dello sfondo: %d%%",
         SWING_TEXT_SIZE = "Dimensione del testo: %d",
         SWING_OPT_LABELS = "Nome delle armi",
@@ -118,7 +118,7 @@ ns.AddStrings({
         SWING_HINT = "Una barra per arma, che si riempie fino al prossimo colpo. \"Quando colpisco\": niente per un incantatore. Agganciato, prende la larghezza del riquadro del giocatore; deseleziona per spostarlo (sblocca l'interfaccia).",
     },
     ruRU = {
-        SWING_H_LOOK = "Внешний вид",
+        SWING_H_LOOK = "Вид таймера ударов",
         SWING_BG = "Непрозрачность фона: %d%%",
         SWING_TEXT_SIZE = "Размер текста: %d",
         SWING_OPT_LABELS = "Подписи оружия",
@@ -137,7 +137,7 @@ ns.AddStrings({
         SWING_HINT = "Одна полоса на оружие, заполняется до следующего удара. «Когда я бью»: ничего для заклинателя. Прикреплённый, он берёт ширину рамки игрока; снимите флажок, чтобы переместить его (разблокировать интерфейс).",
     },
     zhCN = {
-        SWING_H_LOOK = "外观",
+        SWING_H_LOOK = "攻击计时器外观",
         SWING_BG = "背景不透明度：%d%%",
         SWING_TEXT_SIZE = "文字大小：%d",
         SWING_OPT_LABELS = "武器标签",
@@ -156,7 +156,7 @@ ns.AddStrings({
         SWING_HINT = "每把武器一条计时条，填满时即下一次攻击。“攻击时”：施法者不显示。附着时使用玩家框体的宽度；取消勾选即可移动（解锁界面）。",
     },
     zhTW = {
-        SWING_H_LOOK = "外觀",
+        SWING_H_LOOK = "攻擊計時器外觀",
         SWING_BG = "背景不透明度：%d%%",
         SWING_TEXT_SIZE = "文字大小：%d",
         SWING_OPT_LABELS = "武器標籤",
@@ -175,7 +175,7 @@ ns.AddStrings({
         SWING_HINT = "每把武器一條計時條，填滿時即下一次攻擊。「攻擊時」：施法者不顯示。附著時使用玩家框架的寬度；取消勾選即可移動（解鎖介面）。",
     },
     koKR = {
-        SWING_H_LOOK = "모양",
+        SWING_H_LOOK = "자동 공격 타이머 모양",
         SWING_BG = "배경 불투명도: %d%%",
         SWING_TEXT_SIZE = "글자 크기: %d",
         SWING_OPT_LABELS = "무기 이름표",
