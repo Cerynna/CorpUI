@@ -33,6 +33,7 @@ local ACTIONS = { "target", "togglemenu" }     -- ordre de defilement au clic
 
 local db                -- reglages du personnage courant
 local pending = false
+local spellsQueued = false   -- passage du grimoire deja prevu
 
 -- cle d une case : "shift-2", "shift-2|help", "shift-2|harm"
 local function key(mod, btn, layer)
@@ -119,53 +120,88 @@ end
 -- Attributs sur les cadres
 ---------------------------------------------------------------------------
 
--- pose une entree (sort ou action) sous un nom d attribut donne
-local function setEntry(b, typeAttr, spellAttr, e)
-    local text = castText(e)
-    if text then
-        b:SetAttribute(typeAttr, "spell")
-        b:SetAttribute(spellAttr, text)
-    else
-        b:SetAttribute(typeAttr, e and e.action or nil)
-        b:SetAttribute(spellAttr, nil)
+-- noms des attributs de chaque case, calcules une fois au chargement (les
+-- memes pour tous les cadres) : couche "toutes", puis couches amicale /
+-- ennemie (redirection vers un bouton virtuel qui porte son propre sort)
+local SLOTS = {}
+for _, mod in ipairs(MODS) do
+    for _, btn in ipairs(BUTTONS) do
+        local s = { k = key(mod, btn, "any"), typeAttr = mod .. "type" .. btn,
+                    spellAttr = mod .. "spell" .. btn, layers = {} }
+        for _, ly in ipairs({ "help", "harm" }) do
+            local v = virtual(ly, mod, btn)
+            table.insert(s.layers, { k = key(mod, btn, ly), v = v,
+                redirect = mod .. (ly == "help" and "helpbutton" or "harmbutton") .. btn,
+                typeAttr = "*type-" .. v, spellAttr = "*spell-" .. v })
+        end
+        table.insert(SLOTS, s)
     end
 end
 
-local function applyTo(b)
-    if not db then return end
-    for _, mod in ipairs(MODS) do
-        for _, btn in ipairs(BUTTONS) do
-            -- couche "toutes"
-            setEntry(b, mod .. "type" .. btn, mod .. "spell" .. btn, db[key(mod, btn, "any")])
-            -- couches amicale / ennemie : redirection vers un bouton virtuel
-            for _, layer in ipairs({ "help", "harm" }) do
-                local e = db[key(mod, btn, layer)]
-                local v = virtual(layer, mod, btn)
-                local redirect = mod .. (layer == "help" and "helpbutton" or "harmbutton") .. btn
-                if e then
-                    b:SetAttribute(redirect, v)
-                    setEntry(b, "*type-" .. v, "*spell-" .. v, e)
-                else
-                    b:SetAttribute(redirect, nil)
-                    b:SetAttribute("*type-" .. v, nil)
-                    b:SetAttribute("*spell-" .. v, nil)
-                end
-            end
+-- ajoute une entree (sort ou action) sous un nom d attribut donne ;
+-- false = attribut a effacer
+local function addEntry(list, typeAttr, spellAttr, e)
+    local text = castText(e)
+    local n = #list
+    list[n + 1] = typeAttr
+    list[n + 2] = text and "spell" or (e and e.action) or false
+    list[n + 3] = spellAttr
+    list[n + 4] = text or false
+end
+
+-- liste plate (nom, valeur, nom, valeur...) des attributs voulus : la meme
+-- pour tous les cadres, calculee une seule fois par passage
+local function buildList()
+    local list = {}
+    for _, s in ipairs(SLOTS) do
+        addEntry(list, s.typeAttr, s.spellAttr, db[s.k])
+        for _, h in ipairs(s.layers) do
+            local e = db[h.k]
+            list[#list + 1] = h.redirect
+            list[#list + 1] = e and h.v or false
+            addEntry(list, h.typeAttr, h.spellAttr, e)
         end
     end
+    return list
 end
 
-local function applyAll()
-    if InCombatLockdown() then pending = true return end
-    pending = false
-    for _, b in ipairs(ns.unitButtons) do applyTo(b) end
+local function sameList(a, b)
+    if not a or #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+local function applyTo(b, list)
+    for i = 1, #list, 2 do b:SetAttribute(list[i], list[i + 1] or nil) end
+end
+
+local lastList              -- derniere liste posee sur tous les cadres
+local spellsPending = false -- grimoire change en combat : comparer a la sortie
+
+-- onlyIfChanged (grimoire change) : rien n est reecrit si les attributs
+-- voulus sont ceux deja poses ; sinon passage complet
+local function applyAll(onlyIfChanged)
+    if not db then return end
+    if InCombatLockdown() then
+        if onlyIfChanged then spellsPending = true else pending = true end
+        return
+    end
+    -- un passage complet en attente passe avant la comparaison
+    if pending then onlyIfChanged = false end
+    pending, spellsPending = false, false
+    local list = buildList()
+    if onlyIfChanged and sameList(lastList, list) then return end
+    for _, b in ipairs(ns.unitButtons) do applyTo(b, list) end
+    lastList = list
 end
 
 -- un cadre cree plus tard (raid...) recoit aussitot les reglages
 ns.ApplyClickCast = function(b)
     if not db then return end
     if InCombatLockdown() then pending = true return end
-    applyTo(b)
+    applyTo(b, lastList or buildList())
 end
 
 ---------------------------------------------------------------------------
@@ -365,9 +401,16 @@ ev:SetScript("OnEvent", function(_, event)
         end
         applyAll()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if pending then applyAll() end
+        if pending then applyAll() elseif spellsPending then applyAll(true) end
     elseif event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
-        if db then applyAll() end
+        -- familier, formes, montee de niveau, entraineur : rafales regroupees
+        -- en un passage, qui ne reecrit rien si les sorts lances sont les memes
+        if not db or spellsQueued then return end
+        spellsQueued = true
+        C_Timer.After(1, function()
+            spellsQueued = false
+            applyAll(true)
+        end)
     end
 end)
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB" }) do
