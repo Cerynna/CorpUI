@@ -7,6 +7,9 @@
        conteneur GroupLootContainer) : icone, nom, temps restant, boutons
        Besoin / Cupidite (ou Transmo) / Desenchanter (si permis) / Passer
        -> RollOnLoot(rollID, 1 / 2 / 4 / 3 / 0).
+    3. Choix du groupe sous chaque jet : qui a fait Besoin / Cupidite /
+       Desenchanter / Passer, son jet, qui n a pas encore choisi. Apres
+       son propre choix, le jet reste affiche jusqu au gagnant (option).
 
     Ce que fait Blizzard sur ce client (branche forever, lu le 05/10) :
       - LootFrame (Blizzard_UIPanels_Game/Mainline/LootFrame.lua) ecoute
@@ -27,6 +30,19 @@
         que si canDisenchant est vrai.
       - Les confirmations (objet lie quand ramasse, CONFIRM_LOOT_ROLL)
         restent les fenetres de Blizzard.
+      - Choix des autres (lu le 05/12) : historique de butin C_LootHistory
+        (Blizzard_FrameXML/Mainline/LootHistory.lua). GetSortedInfoForDrop
+        (rencontre, cle) -> rollInfos { playerName, playerClass, state
+        (Enum.EncounterLootDropRollState : 0 Besoin, 1 Besoin 2de spe,
+        2 Transmo, 3 Cupidite, 4 pas encore choisi, 5 Passer), roll,
+        isWinner, isSelf }, winner, allPassed ; LOOT_HISTORY_UPDATE_DROP a
+        chaque changement. Sur ce client la fenetre de l historique ne
+        s ouvre pas seule (Camelot/LootHistory.lua), les donnees sont la.
+        Un tirage n y porte pas de rollID : on le relie au jet par le
+        numero de l objet. Secours : messages de butin du chat
+        (LOOT_ROLL_NEED, _ROLLED_, _WON..., textes du jeu en motifs).
+        CANCEL_LOOT_ROLL arrive des qu on a choisi : le jet passe alors en
+        mode « spectateur » au lieu de disparaitre.
     Aucun crochet, aucune globale de Blizzard ecrite.
 ----------------------------------------------------------------------------]]
 
@@ -40,6 +56,7 @@ local issecret = issecretvalue or function() return false end
 local DEFAULTS = {
     enabled = true,          -- fenetre de butin CorpUI
     rolls = true,            -- jets de groupe CorpUI
+    others = true,           -- choix du groupe sous chaque jet
     hideBlizzard = true,
     iconSize = 30,
     rollIconSize = 36,
@@ -408,6 +425,8 @@ end
 local rollHolder
 local active = {}       -- cadres affiches, dans l ordre
 local pool = {}
+local mapped = {}       -- tirage de l historique "rencontre:cle" -> cadre de jet
+local doneDrops = {}    -- tirages deja montres : jamais relies a un nouveau jet
 
 -- types de jet : valeur pour RollOnLoot, atlas du client, image classique
 local ROLLS = {
@@ -434,7 +453,14 @@ local function releaseRoll(r)
     for i, o in ipairs(active) do
         if o == r then table.remove(active, i) break end
     end
+    if r.enc then
+        local k = r.enc .. ":" .. r.key
+        doneDrops[k] = true
+        mapped[k] = nil
+    end
     r.rollID, r.preview, r.token = nil, nil, nil
+    r.enc, r.key, r.hist, r.chat, r.chatResult, r.link = nil, nil, nil, nil, nil, nil
+    r.watch, r.done, r.mine, r.myRoll, r.myWin, r.watchSince = nil, nil, nil, nil, nil, nil
     r:Hide()
     if GameTooltip:IsOwned(r.iconBtn) then GameTooltip:Hide() end
     table.insert(pool, r)
@@ -452,6 +478,7 @@ local function onRollButton(self)
     local r = self.owner
     if r.preview then releaseRoll(r) return end
     if not r.rollID then return end
+    r.mine = self.def.key
     -- le cadre disparait a CANCEL_LOOT_ROLL (comme chez Blizzard), ce qui
     -- laisse la confirmation des objets lies faire son travail
     pcall(RollOnLoot, r.rollID, self.def.type)
@@ -532,42 +559,71 @@ local function makeRoll()
 
     r.result = r:CreateFontString(nil, "OVERLAY")
     ns.UI.HeadFont(r.result, 16)
-    r.result:SetPoint("RIGHT", -10, 0)
     r.result:Hide()
+
+    -- choix du groupe, sous la ligne du jet (filet d or au-dessus)
+    r.sep = r:CreateTexture(nil, "ARTWORK")
+    r.sep:SetHeight(1)
+    ns.NoSnap(r.sep)
+    ns.UI.Gradient(r.sep, "HORIZONTAL", C.gold[1], C.gold[2], C.gold[3], 0.5, C.gold[1], C.gold[2], C.gold[3], 0)
+    r.sep:Hide()
+    r.who = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    setFont(r.who, 11)
+    r.who:SetJustifyH("LEFT")
+    r.who:SetJustifyV("TOP")
+    r.who:SetWordWrap(true)
+    pcall(r.who.SetSpacing, r.who, 2)
+    r.who:Hide()
     return r
+end
+
+-- hauteur de la ligne du jet (le cadre grandit en dessous pour le groupe)
+local function rowHeight()
+    return db.rollIconSize + 8
 end
 
 local function styleRoll(r)
     local s = db.rollIconSize
     local bs = math.max(16, math.floor(s * 0.62))
-    r:SetSize(db.rollWidth, s + 8)
+    local mid = -rowHeight() / 2
+    r:SetSize(db.rollWidth, rowHeight())
     r:SetScale(db.scale / 100)
     r.iconBtn:ClearAllPoints()
-    r.iconBtn:SetPoint("LEFT", 4, 0)
+    r.iconBtn:SetPoint("TOPLEFT", 4, -4)
     r.iconBtn:SetSize(s, s)
     for _, b in pairs(r.buttons) do b:SetSize(bs, bs) end
     setFont(r.name, math.max(10, math.min(14, math.floor(s / 2.8))))
+    r.result:ClearAllPoints()
+    r.result:SetPoint("RIGHT", r, "TOPRIGHT", -10, mid)
+    r.sep:ClearAllPoints()
+    r.sep:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -rowHeight())
+    r.sep:SetPoint("TOPRIGHT", r, "TOPRIGHT", -4, -rowHeight())
+    r.who:ClearAllPoints()
+    r.who:SetPoint("TOPLEFT", r, "TOPLEFT", 6, -rowHeight() - 4)
+    r.who:SetWidth(db.rollWidth - 12)
 end
 
 -- boutons visibles, de droite a gauche : Passer, Desenchanter, Cupidite
--- (ou Transmo), Besoin
+-- (ou Transmo), Besoin ; sans bouton (jet choisi), le resultat a droite
 local function layoutButtons(r)
+    local mid = -rowHeight() / 2
     local last
     for i = #ROLLS, 1, -1 do
         local b = r.buttons[ROLLS[i].key]
         b:ClearAllPoints()
         if b:IsShown() then
-            if last then b:SetPoint("RIGHT", last, "LEFT", -3, 0) else b:SetPoint("RIGHT", r, "RIGHT", -6, 0) end
+            if last then b:SetPoint("RIGHT", last, "LEFT", -3, 0) else b:SetPoint("RIGHT", r, "TOPRIGHT", -6, mid) end
             last = b
         end
     end
+    if not last and r.result:IsShown() then last = r.result end
     r.name:ClearAllPoints()
     r.name:SetPoint("TOPLEFT", r.iconBtn, "TOPRIGHT", 6, -1)
-    r.name:SetPoint("RIGHT", last or r, last and "LEFT" or "RIGHT", -6, 0)
+    if last then r.name:SetPoint("RIGHT", last, "LEFT", -6, 0) else r.name:SetPoint("RIGHT", r, "TOPRIGHT", -6, mid) end
     r.name:SetHeight(14)
     r.bar:ClearAllPoints()
     r.bar:SetPoint("BOTTOMLEFT", r.iconBtn, "BOTTOMRIGHT", 6, 1)
-    r.bar:SetPoint("RIGHT", last or r, last and "LEFT" or "RIGHT", -6, 0)
+    if last then r.bar:SetPoint("RIGHT", last, "LEFT", -6, 0) else r.bar:SetPoint("RIGHT", r, "TOPRIGHT", -6, mid) end
     r.bar:SetHeight(math.max(6, math.floor(db.rollIconSize / 4)))
 end
 
@@ -611,7 +667,12 @@ local function fillRoll(r)
     setButton(r.buttons.transmog, canTransmog, true)
     setButton(r.buttons.de, canDE, true, rDE)
     setButton(r.buttons.pass, true, true)
-    r.result:Hide()
+    if r.watch or r.done then
+        -- jet deja choisi : plus de boutons, le resultat reste
+        for _, b in pairs(r.buttons) do b:Hide() end
+    else
+        r.result:Hide()
+    end
     layoutButtons(r)
     return true
 end
@@ -623,8 +684,449 @@ layoutRolls = function()
         r:ClearAllPoints()
         -- (decalage divise par l echelle du jet : il compte dans son repere)
         r:SetPoint("TOP", rollHolder, "TOP", 0, -y / (db.scale / 100))
-        y = y + (db.rollIconSize + 8 + 4) * db.scale / 100
+        y = y + ((num(r:GetHeight()) or rowHeight()) + 4) * db.scale / 100
     end
+end
+
+---------------------------------------------------------------------------
+-- Choix du groupe (voir l en-tete : historique du jeu, sinon le chat)
+---------------------------------------------------------------------------
+
+-- etat de l historique -> cle de ROLLS ; "wait" = pas encore choisi
+local HIST_STATE = { [0] = "need", [1] = "need", [2] = "transmog", [3] = "greed", [4] = "wait", [5] = "pass" }
+local SHOW_ORDER = { "need", "transmog", "greed", "de", "pass" }
+local ICON_ATLAS = { need = "lootroll-icon-need", greed = "lootroll-icon-greed", transmog = "lootroll-icon-transmog",
+                     pass = "lootroll-icon-pass", de = "lootroll-icon-disenchant" }
+local MAX_NAMES = 10        -- noms par ligne, puis "+N" (raid)
+local DONE_DELAY = 6        -- gagnant affiche, en secondes
+local WATCH_EMPTY = 3       -- jet choisi sans rien a montrer : retire apres
+
+local Names = ns.Names
+local atlasOK = {}
+
+local function str(v)
+    if issecret(v) or type(v) ~= "string" then return nil end
+    return v
+end
+
+-- icone d un choix dans le texte (atlas du client, sinon image classique)
+local function iconMarkup(state, size)
+    local atlas = ICON_ATLAS[state]
+    if atlas and atlasOK[atlas] == nil then
+        local ok, info = call(C_Texture and C_Texture.GetAtlasInfo, atlas)
+        atlasOK[atlas] = (ok and info) and true or false
+    end
+    if atlas and atlasOK[atlas] then return string.format("|A:%s:%d:%d|a", atlas, size, size) end
+    for _, def in ipairs(ROLLS) do
+        if def.key == state then return string.format("|T%s:%d:%d|t", def.file, size, size) end
+    end
+    return ""
+end
+
+local function itemIDOf(link)
+    link = str(link)
+    return link and tonumber(link:match("item:(%d+)"))
+end
+
+local function rollLink(r)
+    if not r.link and r.rollID then
+        local ok, l = call(GetLootRollItemLink, r.rollID)
+        if ok then r.link = str(l) end
+    end
+    return r.link
+end
+
+local function sameItem(r, link)
+    local a, b = itemIDOf(rollLink(r)), itemIDOf(link)
+    return a ~= nil and a == b
+end
+
+local function me()
+    return (Names and Names.Me and Names.Me()) or "?"
+end
+
+-- affichage : prenom seul (noms regionaux "Prenom Nom")
+local function shortName(n)
+    if Names and Names.Short then return Names.Short(n) end
+    return n
+end
+
+-- nom lu dans un message du chat : sans couleur ni lien, "Vous" = soi
+local function cleanName(raw)
+    local n = str(raw)
+    if not n then return nil end
+    n = n:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", "")
+    local inner = n:match("|H.-|h%[?(.-)%]?|h")
+    if inner then n = inner end
+    n = n:match("^%s*(.-)%s*$")
+    if n == "" then return nil end
+    if type(YOU) == "string" and n == YOU then return me() end
+    return (Names and Names.Sender and Names.Sender(n)) or n
+end
+
+-- classe d un membre du groupe d apres son nom (messages du chat)
+local function groupClass(name)
+    local short = shortName(name)
+    local raid = IsInRaid and IsInRaid()
+    for i = 0, raid and 40 or 4 do
+        local u = i == 0 and "player" or (raid and "raid" or "party") .. i
+        local n = Names and Names.Unit and Names.Unit(u)
+        if n and (n == name or shortName(n) == short) then
+            local ok, _, cls = pcall(UnitClass, u)
+            return ok and str(cls) or nil
+        end
+    end
+end
+
+local function previewGroup()
+    local _, cls = UnitClass("player")
+    local function p(i, class, state, roll)
+        local n = string.format(L.LT_PREVIEW_PLAYER, i)
+        return { name = n, display = n, class = class, state = state, roll = roll }
+    end
+    return { { name = me(), class = str(cls), state = "need", roll = 87, self = true },
+             p(2, "WARRIOR", "need", 42), p(3, "MAGE", "greed"), p(4, "PRIEST", "pass"), p(5, "ROGUE", "wait") }
+end
+
+-- membres du jet { name, class, state, roll, winner, offspec, self } et
+-- resultat ({ allPassed } ou { name, class, roll }, nil tant qu il dure)
+local function collect(r)
+    if r.preview then return previewGroup(), nil end
+    local info, list, res = r.hist, nil, nil
+    local infos = info and not issecret(info.rollInfos) and type(info.rollInfos) == "table" and info.rollInfos
+    if infos and #infos > 0 then
+        list = {}
+        for _, ri in ipairs(infos) do
+            local name, st = type(ri) == "table" and str(ri.playerName), type(ri) == "table" and num(ri.state)
+            if name and st then
+                list[#list + 1] = { name = name, class = str(ri.playerClass), state = HIST_STATE[st] or "wait",
+                    offspec = st == 1, roll = num(ri.roll), winner = flag(ri.isWinner, false), self = flag(ri.isSelf, false) }
+            end
+        end
+    end
+    if info then
+        local w = info.winner
+        if flag(info.allPassed, false) then
+            res = { allPassed = true }
+        elseif not issecret(w) and type(w) == "table" then
+            res = { name = str(w.playerName), class = str(w.playerClass), roll = num(w.roll) }
+        end
+    end
+    return list or (r.chat and r.chat.list) or {}, res or r.chatResult
+end
+
+local function nameMarkup(e)
+    local s = ((e.class and ns.ClassHex) and ns.ClassHex(e.class) or "|cffffffff") .. (e.display or shortName(e.name)) .. "|r"
+    if e.offspec then s = s .. " |cff808080(" .. L.LT_OFFSPEC .. ")|r" end
+    if e.roll then s = s .. (e.winner and " |cffffd100(" or " |cffb0b0b0(") .. e.roll .. ")|r" end
+    return s
+end
+
+local function whoText(r)
+    local list = collect(r)
+    if #list == 0 then return "" end
+    local lines = {}
+    local function line(prefix, items)
+        if #items == 0 then return end
+        local shown = {}
+        for i = 1, math.min(#items, MAX_NAMES) do shown[i] = items[i] end
+        local s = prefix .. " " .. table.concat(shown, ", ")
+        if #items > MAX_NAMES then s = s .. " |cff9a9a9a+" .. (#items - MAX_NAMES) .. "|r" end
+        lines[#lines + 1] = s
+    end
+    for _, st in ipairs(SHOW_ORDER) do
+        local items = {}
+        for _, e in ipairs(list) do if e.state == st then items[#items + 1] = nameMarkup(e) end end
+        line(iconMarkup(st, 14), items)
+    end
+    local waiting = {}
+    for _, e in ipairs(list) do if e.state == "wait" then waiting[#waiting + 1] = nameMarkup(e) end end
+    line("|cff9a9a9a" .. gameText("LOOT_HISTORY_WAITING_ON", L.LT_WAITING) .. "|r", waiting)
+    return table.concat(lines, "\n")
+end
+
+-- son propre choix (icone + jet), a droite une fois les boutons partis
+local function mineText(r)
+    local state, roll = r.mine, r.myRoll
+    for _, e in ipairs((collect(r))) do
+        if e.self or e.name == me() then
+            if e.state and e.state ~= "wait" then state = e.state end
+            roll = e.roll or roll
+            break
+        end
+    end
+    if not state then return "" end
+    return iconMarkup(state, 18) .. (roll and (" " .. roll) or "")
+end
+
+local function resultText(res)
+    if res.allPassed then
+        return "|cff9a9a9a" .. gameText("LOOT_HISTORY_ALL_PASSED", L.LT_ALL_PASSED) .. "|r"
+    end
+    if not res.name then return "" end
+    local s = ((res.class and ns.ClassHex) and ns.ClassHex(res.class) or "|cffffffff") .. shortName(res.name) .. "|r"
+    if res.roll then s = s .. " |cffffd100" .. res.roll .. "|r" end
+    return s
+end
+
+-- liste du groupe, choix ou gagnant a droite, hauteur du cadre
+local function refreshWho(r)
+    local h = rowHeight()
+    local text = db.others and whoText(r) or ""
+    if text ~= "" then
+        r.who:SetWidth(db.rollWidth - 12)
+        r.who:SetText(text)
+        r.who:Show()
+        r.sep:Show()
+        h = h + 4 + math.ceil(num(r.who:GetStringHeight()) or 12) + 6
+    else
+        r.who:SetText("")
+        r.who:Hide()
+        r.sep:Hide()
+    end
+    if r.done then
+        local _, res = collect(r)
+        ns.UI.HeadFont(r.result, 13)
+        r.result:SetTextColor(1, 1, 1)
+        r.result:SetText(res and resultText(res) or "")
+        r.result:Show()
+    elseif r.watch then
+        ns.UI.HeadFont(r.result, 15)
+        if r.myWin == nil then
+            r.result:SetTextColor(1, 1, 1)
+        elseif r.myWin then
+            r.result:SetTextColor(0.25, 1, 0.25)
+        else
+            r.result:SetTextColor(1, 0.25, 0.25)
+        end
+        r.result:SetText(mineText(r))
+        r.result:Show()
+    end
+    if math.abs((num(r:GetHeight()) or 0) - h) > 0.5 then
+        r:SetHeight(h)
+        layoutRolls()
+    end
+end
+
+local function isDone(r)
+    local _, res = collect(r)
+    return res ~= nil
+end
+
+-- gagnant connu : affiche quelques secondes puis retire
+local function finish(r)
+    if r.done or r.preview then return end
+    r.done = true
+    for _, b in pairs(r.buttons) do b:Hide() end
+    r.bar:SetValue(0)
+    r.time:SetText("")
+    refreshWho(r)
+    layoutButtons(r)
+    local token = {}
+    r.token = token
+    C_Timer.After(DONE_DELAY, function() if r.token == token then releaseRoll(r) end end)
+end
+
+-- jet choisi (CANCEL_LOOT_ROLL, resultat Besoin) : on regarde les autres
+local function startWatch(r)
+    if r.watch or r.done then return end
+    r.watch = true
+    r.watchSince = GetTime()
+    for _, b in pairs(r.buttons) do b:Hide() end
+    refreshWho(r)
+    layoutButtons(r)
+    if isDone(r) then finish(r) end
+end
+
+local function changed(r)
+    refreshWho(r)
+    if r.watch and not r.done and isDone(r) then finish(r) end
+end
+
+-- historique du jeu ------------------------------------------------------
+
+local function dropOpen(info)
+    local w = info.winner
+    if issecret(w) then return true end
+    return w == nil and not flag(info.allPassed, false)
+end
+
+local function onDrop(enc, key, info)
+    enc, key = num(enc), num(key)
+    if not enc or not key then return end
+    local k = enc .. ":" .. key
+    if doneDrops[k] then return end
+    if type(info) ~= "table" then
+        local ok, v = call(C_LootHistory and C_LootHistory.GetSortedInfoForDrop, enc, key)
+        if not ok or type(v) ~= "table" then return end
+        info = v
+    end
+    local r = mapped[k]
+    if not r then
+        -- nouveau tirage : le premier jet en cours sur le meme objet
+        if not dropOpen(info) then return end
+        for _, o in ipairs(active) do
+            if not o.preview and not o.enc and not o.done and sameItem(o, info.itemHyperlink) then r = o break end
+        end
+        if not r then return end
+        r.enc, r.key = enc, key
+        mapped[k] = r
+    end
+    r.hist = info
+    changed(r)
+end
+
+local function scanEncounter(enc)
+    local ok, drops = call(C_LootHistory and C_LootHistory.GetSortedDropsForEncounter, enc)
+    if not ok or type(drops) ~= "table" then return end
+    for _, d in ipairs(drops) do
+        if type(d) == "table" then onDrop(enc, d.lootListKey, d) end
+    end
+end
+
+-- jets pas encore relies (arrivee, rechargement) : tout l historique
+local function scanHistory()
+    local need = false
+    for _, r in ipairs(active) do
+        if not r.preview and not r.enc then need = true break end
+    end
+    if not need then return end
+    local ok, list = call(C_LootHistory and C_LootHistory.GetAllEncounterInfos)
+    if not ok or type(list) ~= "table" then return end
+    for _, e in ipairs(list) do
+        if type(e) == "table" and num(e.encounterID) then scanEncounter(e.encounterID) end
+    end
+end
+
+-- messages du chat (secours) ---------------------------------------------
+
+-- les siens d abord ; gains detailles avant le gain simple ; jet avec
+-- bonus de role avant le jet simple (le simple avalerait la fin)
+local CHAT_FORMATS = {
+    { "LOOT_ROLL_NEED_SELF", "need", self = true }, { "LOOT_ROLL_GREED_SELF", "greed", self = true },
+    { "LOOT_ROLL_DISENCHANT_SELF", "de", self = true }, { "LOOT_ROLL_TRANSMOG_SELF", "transmog", self = true },
+    { "LOOT_ROLL_PASSED_SELF_AUTO", "pass", self = true }, { "LOOT_ROLL_PASSED_SELF", "pass", self = true },
+    { "LOOT_ROLL_LOST_ROLL", nil, self = true, rolled = true },
+    { "LOOT_ROLL_YOU_WON_NO_SPAM_NEED", "need", self = true, won = true },
+    { "LOOT_ROLL_YOU_WON_NO_SPAM_NEED_OFF_SPEC", "need", self = true, won = true, offspec = true },
+    { "LOOT_ROLL_YOU_WON_NO_SPAM_GREED", "greed", self = true, won = true },
+    { "LOOT_ROLL_YOU_WON_NO_SPAM_DE", "de", self = true, won = true },
+    { "LOOT_ROLL_YOU_WON_NO_SPAM_TRANSMOG", "transmog", self = true, won = true },
+    { "LOOT_ROLL_YOU_WON", nil, self = true, won = true },
+    { "LOOT_ROLL_WON_NO_SPAM_NEED", "need", won = true },
+    { "LOOT_ROLL_WON_NO_SPAM_NEED_OFF_SPEC", "need", won = true, offspec = true },
+    { "LOOT_ROLL_WON_NO_SPAM_GREED", "greed", won = true },
+    { "LOOT_ROLL_WON_NO_SPAM_DE", "de", won = true },
+    { "LOOT_ROLL_WON_NO_SPAM_TRANSMOGRIFICATION", "transmog", won = true },
+    { "LOOT_ROLL_WON", nil, won = true },
+    { "LOOT_ROLL_ALL_PASSED", nil, allPassed = true },
+    { "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "need", rolled = true },
+    { "LOOT_ROLL_ROLLED_NEED", "need", rolled = true }, { "LOOT_ROLL_ROLLED_GREED", "greed", rolled = true },
+    { "LOOT_ROLL_ROLLED_DE", "de", rolled = true }, { "LOOT_ROLL_ROLLED_TRANSMOG", "transmog", rolled = true },
+    { "LOOT_ROLL_NEED", "need" }, { "LOOT_ROLL_GREED", "greed" }, { "LOOT_ROLL_DISENCHANT", "de" },
+    { "LOOT_ROLL_TRANSMOG", "transmog" }, { "LOOT_ROLL_PASSED_AUTO", "pass" },
+    { "LOOT_ROLL_PASSED_AUTO_FEMALE", "pass" }, { "LOOT_ROLL_PASSED", "pass" },
+}
+
+-- lien "[Butin]" du debut de ces messages (numero de rencontre)
+local HISTORY_PREFIX = "^|HlootHistory:[^|]*|h.-|h[%s:]*"
+local chatPatterns
+
+-- texte du jeu -> motif Lua + nature des captures ("s" / "d") ; les
+-- captures sont reconnues a leur contenu (lien d objet, nombre, nom),
+-- l ordre des arguments peut donc changer d une langue a l autre
+local function chatPattern(fmt)
+    if type(fmt) ~= "string" or fmt == "" then return nil end
+    fmt = fmt:gsub(HISTORY_PREFIX, ""):gsub("%%%d%$", "%%")
+    local types = {}
+    for t in fmt:gmatch("%%([sd])") do types[#types + 1] = t end
+    if #types == 0 then return nil end
+    local p = fmt:gsub("([%(%)%.%[%]%^%$%*%+%-%?])", "%%%1")
+    p = p:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    p = "^" .. p .. "$"
+    if p == "^(.+)$" then return nil end
+    return p, types
+end
+
+local function buildChatPatterns()
+    chatPatterns = {}
+    for _, f in ipairs(CHAT_FORMATS) do
+        local p, types = chatPattern(_G[f[1]])
+        if p then chatPatterns[#chatPatterns + 1] = { p = p, types = types, f = f } end
+    end
+end
+
+local function parseChat(msg)
+    msg = str(msg)
+    if not msg or not chatPatterns then return end
+    local body = msg:gsub(HISTORY_PREFIX, "")
+    for _, cp in ipairs(chatPatterns) do
+        local caps = { body:match(cp.p) }
+        if caps[1] then
+            local link, name, roll
+            for i, c in ipairs(caps) do
+                if cp.types[i] == "d" then
+                    roll = tonumber(c)
+                elseif not link and c:find("|Hitem:", 1, true) then
+                    link = c
+                else
+                    name = c
+                end
+            end
+            return cp.f, link, name, roll
+        end
+    end
+end
+
+local function chatEntry(r, who)
+    local c = r.chat
+    local e = c.by[who]
+    if not e then
+        e = { name = who, class = groupClass(who), self = who == me() }
+        c.by[who] = e
+        c.list[#c.list + 1] = e
+    end
+    return e
+end
+
+local function onLootChat(msg)
+    local f, link, name, roll = parseChat(msg)
+    if not f or not link then return end
+    local id = itemIDOf(link)
+    if not id then return end
+    local who = f.self and me() or cleanName(name)
+    -- quel jet : meme objet ; le premier ou ce joueur n a pas encore ce
+    -- qu annonce le message (deux objets identiques en meme temps)
+    local target, first
+    for _, r in ipairs(active) do
+        if not r.preview and not r.done and r.chat and itemIDOf(rollLink(r)) == id then
+            first = first or r
+            local e = who and r.chat.by[who]
+            if f.won or f.allPassed then target = r break end
+            if f.rolled then
+                if e and not e.roll then target = r break end
+            elseif not e then
+                target = r break
+            end
+        end
+    end
+    target = target or first
+    if not target then return end
+    if f.allPassed then
+        target.chatResult = { allPassed = true }
+    elseif who then
+        local e = chatEntry(target, who)
+        if f[2] then e.state = f[2] end
+        if f.offspec then e.offspec = true end
+        if roll then e.roll = roll end
+        if f.won then
+            e.winner = true
+            target.chatResult = { name = who, class = e.class, roll = e.roll }
+        end
+    else
+        return
+    end
+    changed(target)
 end
 
 local function addRoll(rollID, rollTime, preview)
@@ -634,6 +1136,7 @@ local function addRoll(rollID, rollTime, preview)
     end
     local r = table.remove(pool) or makeRoll()
     r.rollID, r.preview = rollID, preview
+    r.chat = { list = {}, by = {} }
     styleRoll(r)
     if not fillRoll(r) then
         r.rollID, r.preview = nil, nil
@@ -652,6 +1155,9 @@ local function addRoll(rollID, rollTime, preview)
     r.bar:SetValue(total)
     r:Show()
     table.insert(active, r)
+    rollLink(r)
+    if db.others and not preview then scanHistory() end
+    refreshWho(r)
     layoutRolls()
 end
 
@@ -671,6 +1177,14 @@ end
 local function showNeedResult(rollID, roll, isWinning)
     local r = findRoll(rollID)
     if not r then return end
+    if db.others and num(roll) then
+        -- son jet a droite, le cadre reste jusqu au gagnant
+        r.mine = "need"
+        r.myRoll = roll
+        r.myWin = flag(isWinning, false)
+        if r.watch then refreshWho(r) else startWatch(r) end
+        return
+    end
     for _, b in pairs(r.buttons) do b:Hide() end
     local win = flag(isWinning, false)
     if not pcall(r.result.SetFormattedText, r.result, "%s", roll) then r.result:SetText("") end
@@ -685,14 +1199,19 @@ local function updateRolls()
     for i = #active, 1, -1 do
         local r = active[i]
         local left
-        if r.preview then
+        if r.preview or r.watch then
+            -- (jet choisi : le jeu ne donne plus le temps qui reste)
             left = r.total - (GetTime() - r.started) * 1000
-            if left <= 0 then releaseRoll(r) end
-        else
+            if r.preview and left <= 0 then releaseRoll(r) end
+        elseif not r.done then
             local ok, v = call(GetLootRollTimeLeft, r.rollID)
             if ok then left = v end
         end
-        if r:IsShown() then
+        if r.watch and not r.done and r:IsShown() and GetTime() - r.watchSince > WATCH_EMPTY
+            and #(collect(r)) == 0 then
+            releaseRoll(r)    -- rien a montrer sur ce jet
+        end
+        if r:IsShown() and not r.done then
             local l = num(left)
             if l then
                 l = math.max(0, math.min(l, r.total))
@@ -753,7 +1272,16 @@ local function apply()
         refreshLoot()
     end
     if db.rolls then
-        for _, r in ipairs(active) do styleRoll(r) fillRoll(r) end
+        for i = #active, 1, -1 do
+            local r = active[i]
+            if not db.others and (r.watch or r.done) then
+                releaseRoll(r)
+            else
+                styleRoll(r)
+                fillRoll(r)
+                refreshWho(r)
+            end
+        end
         layoutRolls()
         rehydrate()
     else
@@ -781,6 +1309,7 @@ local function buildOptions()
     end
     check("enabled", L.LT_OPT_ENABLE)
     check("rolls", L.LT_OPT_ROLLS)
+    check("others", L.LT_OPT_OTHERS)
     check("hideBlizzard", L.LT_OPT_BLIZZ)
     form:Header(L.LT_H_WINDOW)
     form:Columns(2)
@@ -827,6 +1356,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
         if type(db.pos) ~= "table" then db.pos = { point = "LEFT", x = 260, y = 120 } end
         if type(db.rollPos) ~= "table" then db.rollPos = { point = "TOP", x = 0, y = -200 } end
         if db.position ~= "fixed" then db.position = "cursor" end
+        buildChatPatterns()
         buildLoot()
         buildRolls()
         apply()
@@ -850,12 +1380,28 @@ ev:SetScript("OnEvent", function(_, event, ...)
         addRoll(rollID, rollTime)
     elseif event == "CANCEL_LOOT_ROLL" then
         local r = findRoll((...))
-        -- un jet Besoin garde son resultat affiche quelques secondes
-        if r and not r.token then releaseRoll(r) end
+        if r and db.others then
+            -- jet choisi : on reste pour voir les autres et le gagnant
+            startWatch(r)
+        elseif r and not r.token then
+            -- un jet Besoin garde son resultat affiche quelques secondes
+            releaseRoll(r)
+        end
     elseif event == "CANCEL_ALL_LOOT_ROLLS" then
         clearRolls()
     elseif event == "MAIN_SPEC_NEED_ROLL" then
         showNeedResult(...)
+    elseif event == "CHAT_MSG_LOOT" then
+        if db.others and #active > 0 then onLootChat((...)) end
+    elseif event == "LOOT_HISTORY_UPDATE_DROP" then
+        if db.others and #active > 0 then onDrop(...) end
+    elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+        local enc = num((...))
+        if db.others and enc and #active > 0 then scanEncounter(enc) end
+    elseif event == "LOOT_HISTORY_CLEAR_HISTORY" then
+        for _, r in ipairs(active) do r.enc, r.key, r.hist = nil, nil, nil end
+        wipe(mapped)
+        wipe(doneDrops)
     elseif event == "PLAYER_ENTERING_WORLD" then
         rehydrate()
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -864,7 +1410,8 @@ ev:SetScript("OnEvent", function(_, event, ...)
 end)
 for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED",
                      "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "MAIN_SPEC_NEED_ROLL",
-                     "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
+                     "CHAT_MSG_LOOT", "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER",
+                     "LOOT_HISTORY_CLEAR_HISTORY", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 
