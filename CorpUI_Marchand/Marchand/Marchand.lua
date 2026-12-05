@@ -56,7 +56,8 @@ local function sellBatch()
         local id, count, link, quality = ns.BagItem(item.bag, item.slot)
         if id == item.id and quality == 0 and not ns.ItemLocked(id) then
             ns.UseBagItem(item.bag, item.slot)
-            soldCount = soldCount + 1
+            -- compte les objets de la pile, pas la case (comme la valeur)
+            soldCount = soldCount + (count or 1)
             soldValue = soldValue + sellPrice(link) * (count or 1)
         end
     end
