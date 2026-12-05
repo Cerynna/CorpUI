@@ -541,24 +541,25 @@ local function buildWindow()
         end)
     end
 
-    -- textes affiches sur la barre
-    form:Header(L.XP_H_TEXTS)
-    form:Columns(2)
-    for _, o in ipairs({ { "tLevel", L.XP_T_LEVEL }, { "tXP", L.XP_T_XP }, { "tPct", L.XP_T_PCT },
-                         { "tLevelTime", L.XP_T_LEVELTIME }, { "tSession", L.XP_T_SESSION },
-                         { "tRate", L.XP_T_RATE }, { "tETA", L.XP_T_ETA }, { "tBottom", L.XP_T_BOTTOM } }) do
-        check(o[1], o[2])
-    end
-    form:EndColumns()
-
-    -- la barre (la case des quetes auto, db.autoQuest, est dans le panneau
-    -- Suivi de quetes : Quetes.lua ; l acceptation reste ici, autoQuest())
-    form:Gap(4)
+    -- la barre, en premier : sa case "afficher" ouvre la page (la case des
+    -- quetes auto, db.autoQuest, est dans le panneau Suivi de quetes :
+    -- Quetes.lua ; l acceptation reste ici, autoQuest())
     form:Header(L.XP_H_BAR)
     form:Columns(2)
     for _, o in ipairs({ { "enabled", L.XP_OPT_ENABLE }, { "quest", L.XP_OPT_QUEST }, { "rested", L.XP_OPT_RESTED },
                          { "maxLevel", L.XP_OPT_MAXLEVEL }, { "border", L.XP_OPT_BORDER }, { "bold", L.XP_OPT_BOLD },
                          { "hideBlizzard", L.XP_OPT_BLIZZ } }) do
+        check(o[1], o[2])
+    end
+    form:EndColumns()
+
+    -- textes affiches sur la barre
+    form:Gap(4)
+    form:Header(L.XP_H_TEXTS)
+    form:Columns(2)
+    for _, o in ipairs({ { "tLevel", L.XP_T_LEVEL }, { "tXP", L.XP_T_XP }, { "tPct", L.XP_T_PCT },
+                         { "tLevelTime", L.XP_T_LEVELTIME }, { "tSession", L.XP_T_SESSION },
+                         { "tRate", L.XP_T_RATE }, { "tETA", L.XP_T_ETA }, { "tBottom", L.XP_T_BOTTOM } }) do
         check(o[1], o[2])
     end
     form:EndColumns()
