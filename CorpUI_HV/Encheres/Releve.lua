@@ -301,9 +301,11 @@ for _, e in ipairs({ "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "ADDON_ACTION_BLOCKED",
     pcall(driver.RegisterEvent, driver, e)
 end
 
--- case dans le panneau /corp hv (section Comptabilite)
+-- case dans le panneau /corp hv, sous son propre intertitre (elle tombait
+-- sous celui de la Comptabilite)
 ns.AHPanelHooks = ns.AHPanelHooks or {}
 table.insert(ns.AHPanelHooks, function(panel, form)
+    form:Header(L.MAIL_H_BOX)
     form:Check(L.MAIL_OPT_BAR, function() local o = mailOpts() return o and o.bar end, function(v)
         local o = mailOpts()
         if o then o.bar = v end

@@ -648,8 +648,12 @@ AH.AddTab({ key = "book", order = 5, label = function() return L.AHP_TAB_BOOK en
 local panel
 
 local function buildPanel()
-    panel = ns.UI.Window("CorpUIAccountingOptions", ns.TITLE .. " - " .. L.MOD_BOOK, nil, 440, 520)
-    panel.view = buildView(panel, 440, -34)
+    panel = ns.UI.Window("CorpUIAccountingOptions", ns.TITLE .. " - " .. L.MOD_BOOK, nil, 440, 548)
+    -- son reglage en tete de sa section (avant : dans celle de l Hotel des ventes)
+    local form = ns.UI.Form(panel, -34)
+    form:Check(L.BOOK_OPT_TIP, function() return bookOpts().tip end, function(v) bookOpts().tip = v end)
+    panel:HookScript("OnShow", function() form:Refresh() end)
+    panel.view = buildView(panel, 440, form.y - 4)
     panel:HookScript("OnShow", function() fillView(panel.view) end)
     listeners[#listeners + 1] = function() if panel:IsVisible() then fillView(panel.view) end end
 end
@@ -671,12 +675,6 @@ ns.RegisterModule({
     Open = toggle,
 })
 
--- reglages dans le panneau /corp hv
-ns.AHPanelHooks = ns.AHPanelHooks or {}
-table.insert(ns.AHPanelHooks, function(p, form)
-    form:Header(L.BOOK_SEC_OPTS)
-    form:Check(L.BOOK_OPT_TIP, function() return bookOpts().tip end, function(v) bookOpts().tip = v end)
-end)
 
 ---------------------------------------------------------------------------
 -- Infobulle : derniere vente de l objet

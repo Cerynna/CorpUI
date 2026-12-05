@@ -767,8 +767,19 @@ AH.AddTab({ key = "ess", order = 4.5, label = function() return L.AHP_TAB_ESS en
 local panel
 
 local function buildPanel()
-    panel = ns.UI.Window("CorpUIEssencesOptions", ns.TITLE .. " - " .. L.MOD_ESS, nil, 440, 520)
-    panel.view = buildView(panel, 440, -34)
+    panel = ns.UI.Window("CorpUIEssencesOptions", ns.TITLE .. " - " .. L.MOD_ESS, nil, 440, 574)
+    -- ses reglages en tete de sa section (avant : dans celle de l Hotel des ventes)
+    local form = ns.UI.Form(panel, -34)
+    form:Check(L.ESS_OPT_ANNOUNCE, function() local o = opts() return o and o.announce end, function(val)
+        local o = opts()
+        if o then o.announce = val end
+    end)
+    form:Check(L.ESS_OPT_TIP, function() local o = opts() return o and o.tip end, function(val)
+        local o = opts()
+        if o then o.tip = val end
+    end)
+    panel:HookScript("OnShow", function() form:Refresh() end)
+    panel.view = buildView(panel, 440, form.y - 4)
     panel:HookScript("OnShow", function() paint(panel.view, true) end)
     local acc = 0
     panel:HookScript("OnUpdate", function(_, elapsed)
@@ -829,18 +840,6 @@ table.insert(ns.tipItemProviders, function(tip, link, out)
         .. " |cff9d9d9d(" .. form .. ")|r"
 end)
 
-ns.AHPanelHooks = ns.AHPanelHooks or {}
-table.insert(ns.AHPanelHooks, function(p, form)
-    form:Header(L.ESS_SEC)
-    form:Check(L.ESS_OPT_ANNOUNCE, function() local o = opts() return o and o.announce end, function(val)
-        local o = opts()
-        if o then o.announce = val end
-    end)
-    form:Check(L.ESS_OPT_TIP, function() local o = opts() return o and o.tip end, function(val)
-        local o = opts()
-        if o then o.tip = val end
-    end)
-end)
 
 -- banc d essai
 AH._ess = { evaluate = evaluate, evaluateAll = evaluateAll, track = track, common = common, sellPrice = sellPrice,
