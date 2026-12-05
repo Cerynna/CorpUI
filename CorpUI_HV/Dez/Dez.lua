@@ -12,7 +12,10 @@
       - refus du jeu juste apres le clic (competence trop basse, objet qui
         ne se desenchante pas) : l objet est saute jusqu a la deconnexion.
     Attributs, affichage et position changes hors combat seulement (cadre
-    securise) ; en combat l icone reste telle quelle, a demi transparente.
+    securise) ; en combat l icone reste telle quelle, a demi transparente,
+    et sans action (05/12) : la case visee ne peut plus etre changee, et le
+    butin ramasse dans la case liberee par un desenchantement aurait ete
+    desenchante au clic suivant (objet ignore, lie ou bleu compris).
     Infobulle : celle de l objet, la valeur de desenchantement estimee
     (module Encheres) avec chaque resultat possible, et les deux clics.
     Clic gauche : l objet vise est donne au module Encheres
@@ -189,8 +192,9 @@ local function build()
     end)
     btn:SetScript("OnLeave", function() ns.HideTooltip() end)
     -- clic gauche : action securisee ; on note l objet pour attribuer un refus
-    btn:SetScript("PreClick", function(_, button, down)
-        if button == "LeftButton" and current then
+    btn:SetScript("PreClick", function(self, button, down)
+        -- sans action (combat, rien a desenchanter) : rien a noter
+        if button == "LeftButton" and current and self:GetAttribute("type1") then
             lastClick = { id = current.id, t = GetTime() }
             -- objet vise, pour noter ce que donne le desenchantement (Encheres)
             ns.DezClicked = { link = current.link, t = lastClick.t }
@@ -296,13 +300,23 @@ ev:SetScript("OnEvent", function(_, event, a, b)
             lastClick = nil
             dirty = true
         end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- juste avant le verrouillage du combat (encore permis) : plus
+        -- d action, la case visee peut se vider puis recevoir un autre
+        -- objet ; remise a la sortie du combat (PLAYER_REGEN_ENABLED)
+        if btn and not InCombatLockdown() then
+            btn:SetAttribute("type1", nil)
+            btn:SetAttribute("target-bag1", nil)
+            btn:SetAttribute("target-slot1", nil)
+        end
     else
         -- sacs, sorts, combat termine : objet suivant
         dirty = true
     end
 end)
 for _, e in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB",
-                     "SKILL_LINES_CHANGED", "PLAYER_REGEN_ENABLED", "UI_ERROR_MESSAGE", "GET_ITEM_INFO_RECEIVED" }) do
+                     "SKILL_LINES_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UI_ERROR_MESSAGE",
+                     "GET_ITEM_INFO_RECEIVED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 

@@ -7,7 +7,8 @@
       - ventes et achats : lus dans les factures des courriers de l HV
         (GetInboxInvoiceInfo) a chaque mise a jour de la boite aux
         lettres ; un courrier deja lu n est pas compte deux fois (cle :
-        type, objet, joueur, montant, quantite, heure d expiration) ;
+        type, objet, prix, quantite, argent, heure d expiration ; deux
+        courriers identiques comptent pour deux) ;
       - encheres expirees et annulees : objet du courrier (sujets de
         Blizzard AUCTION_EXPIRED_MAIL_SUBJECT / AUCTION_REMOVED_MAIL_SUBJECT) ;
       - depots et frais d annulation : l argent qui part au moment ou une
@@ -71,14 +72,21 @@ local function changed()
 end
 
 -- k : "sale", "buy", "expired", "cancel", "deposit", "cancelfee"
-local function addTx(tx)
+-- pushTx ne previent pas les ecouteurs : la lecture du courrier les previent
+-- une seule fois a la fin (avant : le panneau compta refait a chaque facture)
+local txVer = 0              -- change a chaque ajout (registre plein : meme taille)
+local function pushTx(tx)
     local r = ledger()
-    if not r then return end
+    if not r then return false end
     tx.t = tx.t or time()
     tx.char = tx.char or ns.CharKey()
     table.insert(r.tx, tx)
     while #r.tx > MAX_TX do table.remove(r.tx, 1) end
-    changed()
+    txVer = txVer + 1
+    return true
+end
+local function addTx(tx)
+    if pushTx(tx) then changed() end
 end
 AH.LedgerAdd = addTx
 
@@ -95,31 +103,76 @@ local function subjectPattern(fmt)
     return "^" .. p .. "$"
 end
 
-local function mailKey(parts, expiry)
-    return table.concat(parts, "|") .. "|" .. math.floor(expiry / 1800)
+-- marque d un courrier compte : r.seen[cle] = heure d expiration. Cle :
+-- type|objet|prix|quantite|argent|perso|tranche (demi-heure de l heure
+-- d expiration) ; le 2e courrier identique de la meme tranche finit par
+-- "#2", le 3e par "#3"... (05/12 : avant, deux courriers identiques
+-- arrives a moins d une heure d ecart n etaient comptes qu une fois, meme
+-- chez deux persos ; les cles d avant, sans perso, restent reconnues)
+local function mailKey(base, bucket, n)
+    local k = base .. "|" .. bucket
+    if n and n > 1 then k = k .. "#" .. n end
+    return k
 end
 
--- deja compte (a une demi-heure pres sur l heure d expiration). La cle ne
--- contient plus l acheteur (13/10) : le jeu le donne parfois vide a la
--- premiere lecture, puis rempli, et la vente etait comptee deux fois. Les
--- cles d avant (avec l acheteur, vide ou non) sont encore reconnues.
-local function seenMail(r, parts, expiry, who)
-    local legacy
-    for d = -1, 1 do
-        if r.seen[mailKey(parts, expiry + d * 1800)] then return true end
+-- marques deja posees pour base|tranche (1, #2, #3... a la suite), comptees
+-- une fois par lecture, avant d en poser de nouvelles
+local function marks(r, base, b, have)
+    local bk = base .. "|" .. b
+    local h = have[bk]
+    if not h then
+        h = 0
+        while r.seen[mailKey(base, b, h + 1)] do h = h + 1 end
+        have[bk] = h
     end
-    legacy = { parts[1], parts[2], who or "", parts[3], parts[4], parts[5] }
-    for _, w in ipairs({ who or "", "" }) do
-        legacy[3] = w
-        for d = -1, 1 do
-            if r.seen[mailKey(legacy, expiry + d * 1800)] then return true end
+    return h, bk
+end
+
+-- deja compte : une marque de la tranche ou d une tranche voisine (l heure
+-- d expiration lue bouge un peu d une lecture a l autre), pas encore prise
+-- par un autre courrier de cette lecture. Une marque = un courrier : les
+-- courriers identiques en plus sont nouveaux, un courrier relu ne l est pas.
+-- Les courriers sont pris par heure d expiration croissante, chacun sur la
+-- plus basse tranche libre. Limite (le jeu ne donne pas de numero de
+-- courrier) : un courrier compte puis retire de la boite, suivi a moins
+-- d une heure d un courrier identique : celui-ci prend sa marque.
+local function claimMail(r, base, bucket, have, used)
+    for d = -1, 1 do
+        local h, bk = marks(r, base, bucket + d, have)
+        local u = used[bk] or 0
+        if u < h then
+            used[bk] = u + 1
+            return true
         end
     end
     return false
 end
 
-local function markMail(r, parts, expiry)
-    r.seen[mailKey(parts, expiry)] = math.floor(expiry)
+-- La cle ne contient plus l acheteur (13/10) : le jeu le donne parfois vide
+-- a la premiere lecture, puis rempli, et la vente etait comptee deux fois.
+-- Les cles d avant (avec l acheteur, vide ou non) sont encore reconnues,
+-- une fois chacune.
+local function legacyMail(r, parts, bucket, who, usedOld)
+    local legacy = { parts[1], parts[2], who or "", parts[3], parts[4], parts[5] }
+    for _, w in ipairs({ who or "", "" }) do
+        legacy[3] = w
+        local base = table.concat(legacy, "|")
+        for d = -1, 1 do
+            local k = mailKey(base, bucket + d)
+            if r.seen[k] and not usedOld[k] then
+                usedOld[k] = true
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function markMail(r, base, bucket, expiry, have, fresh)
+    local h, bk = marks(r, base, bucket, have)
+    local n = (fresh[bk] or 0) + 1
+    fresh[bk] = n
+    r.seen[mailKey(base, bucket, h + n)] = math.floor(expiry)
 end
 
 local function scanInbox()
@@ -130,6 +183,7 @@ local function scanInbox()
     local added = 0
     local expPat = subjectPattern(AUCTION_EXPIRED_MAIL_SUBJECT)
     local canPat = subjectPattern(AUCTION_REMOVED_MAIL_SUBJECT)
+    local mails = {}             -- { tx, parts, expiry } : courriers de l HV lus
     for i = 1, n do
         local ok, _, _, sender, subject, money, _, daysLeft = pcall(GetInboxHeaderInfo, i)
         daysLeft = ok and num(daysLeft)
@@ -163,26 +217,48 @@ local function scanInbox()
                         if tx.k ~= "buy" and num(q) then tx.q = q end
                     end
                 end
-                local parts = { tx.k, tx.item, tx.p or 0, tx.q or 1, num(money) or 0 }
-                if not seenMail(r, parts, expiry, tx.who) then
-                    markMail(r, parts, expiry)
-                    tx.t = now
-                    addTx(tx)
-                    added = added + 1
-                end
+                -- vente : l argent qu elle rapporte (prix - commission + depot,
+                -- egal a l or joint), pas l or encore joint : une fois l or
+                -- pris, le courrier reste affiche un moment a 0 et etait
+                -- compte une seconde fois (05/12)
+                local cash = num(money) or 0
+                if tx.k == "sale" then cash = (tx.p or 0) - (tx.fee or 0) + (tx.dep or 0) end
+                mails[#mails + 1] = { tx = tx, parts = { tx.k, tx.item, tx.p or 0, tx.q or 1, cash }, expiry = expiry }
             end
         end
     end
+    table.sort(mails, function(a, b) return a.expiry < b.expiry end)
+    local have, used, fresh, usedOld = {}, {}, {}, {}
+    local char = tostring(ns.CharKey())
+    for _, m in ipairs(mails) do
+        local old = table.concat(m.parts, "|")
+        local base = old .. "|" .. char
+        local bucket = math.floor(m.expiry / 1800)
+        if not claimMail(r, base, bucket, have, used) and not claimMail(r, old, bucket, have, used)
+           and not legacyMail(r, m.parts, bucket, m.tx.who, usedOld) then
+            markMail(r, base, bucket, m.expiry, have, fresh)
+            m.tx.t = now
+            pushTx(m.tx)
+            added = added + 1
+        end
+    end
+    -- une seule mise a jour des vues pour toute la boite
+    if added > 0 then changed() end
     return added
 end
 AH.LedgerScanMail = scanInbox
 
 -- menage des courriers deja comptes : un courrier expire n est plus dans
 -- la boite, sa cle ne sert plus (un jour de marge)
--- doublons deja enregistres (bogue de la cle, voir seenMail) : une vente
--- sans acheteur suivie de la meme vente avec acheteur (meme personnage,
--- objet, prix, quantite, commission et depot, a moins de 31 jours) : une
--- seule gardee (la premiere, avec le nom de l acheteur). Et operations de plus de 90 jours : retirees.
+-- doublons deja enregistres (bogues de la cle, voir legacyMail et l argent
+-- d une vente dans scanInbox) : une vente sans acheteur suivie de la meme
+-- vente avec acheteur (meme personnage, objet, prix, quantite, commission
+-- et depot, a moins de 31 jours) : une seule gardee (la premiere, avec le
+-- nom de l acheteur). Une seule fois par compta (r.dedup, 05/12) : les
+-- causes de ces doublons sont corrigees, et refaite a chaque connexion la
+-- fusion effacait de vraies ventes identiques (acheteur inconnu pour la
+-- premiere, connu pour la seconde). Et operations de plus de 90 jours :
+-- retirees, a chaque connexion.
 local TX_DAYS = 90
 -- 05/12 : en un seul passage. Avant, chaque vente sans acheteur (presque
 -- toutes sur ce client) relisait toutes les operations des 31 jours
@@ -193,10 +269,9 @@ local function saleSig(a)
     return table.concat({ tostring(a.char), tostring(a.item), tostring(a.p), tostring(a.q or 1),
                           tostring(a.fee or 0), tostring(a.dep or 0) }, "\1")
 end
-local function cleanLedger()
-    local r = ledger()
-    if not r or type(r.tx) ~= "table" then return 0, 0 end
-    local list = r.tx
+-- indices des ventes avec acheteur a retirer (doublons d une vente sans
+-- acheteur, qui prend leur nom)
+local function findDups(list)
     local named, from = {}, {}     -- signature -> indices des ventes avec acheteur ; premier encore utile
     for j = 1, #list do
         local b = list[j]
@@ -232,6 +307,13 @@ local function cleanLedger()
             end
         end
     end
+    return drop
+end
+
+local function cleanLedger()
+    local r = ledger()
+    if not r or type(r.tx) ~= "table" then return 0, 0 end
+    local drop = r.dedup and {} or findDups(r.tx)
     local old = time() - TX_DAYS * 86400
     local kept, dups, aged = {}, 0, 0
     for i, tx in ipairs(r.tx) do
@@ -247,6 +329,8 @@ local function cleanLedger()
         r.tx = kept
         changed()
     end
+    -- pose a la fin : une fusion coupee par le jeu reprend a la connexion suivante
+    r.dedup = true
     return dups, aged
 end
 AH.LedgerClean = cleanLedger
@@ -459,13 +543,14 @@ end
 
 -- derniere vente d un objet (par son nom) : prix unitaire brut, horodatage
 -- index nom -> derniere vente, refait quand le registre change (infobulles :
--- avant, tout le registre parcouru dix fois par seconde)
-local saleIdx, saleIdxOf, saleIdxN = {}, nil, -1
+-- avant, tout le registre parcouru dix fois par seconde). txVer : registre
+-- plein, un ajout en retire un, la taille ne bouge plus (index fige)
+local saleIdx, saleIdxOf, saleIdxN, saleIdxVer = {}, nil, -1, -1
 function AH.LastSale(name)
     local r = ledger()
     if not (r and name) then return nil end
-    if saleIdxOf ~= r.tx or saleIdxN ~= #r.tx then
-        saleIdx, saleIdxOf, saleIdxN = {}, r.tx, #r.tx
+    if saleIdxOf ~= r.tx or saleIdxN ~= #r.tx or saleIdxVer ~= txVer then
+        saleIdx, saleIdxOf, saleIdxN, saleIdxVer = {}, r.tx, #r.tx, txVer
         for _, tx in ipairs(r.tx) do
             if tx.k == "sale" and tx.item then saleIdx[tx.item] = tx end
         end
@@ -620,7 +705,14 @@ end
 
 local function fillView(v)
     local now = time()
+    -- "Aujourd hui" depuis minuit, heure locale comme les dates de la liste
+    -- (avant : minuit UTC, 1 h ou 2 h a Paris) ; repli sur l UTC
     local today = math.floor(now / 86400) * 86400
+    local lt = date and date("*t", now)
+    if type(lt) == "table" then
+        local t0 = time({ year = lt.year, month = lt.month, day = lt.day, hour = 0 })
+        if type(t0) == "number" then today = t0 end
+    end
     local periods = { today, now - 7 * 86400, now - 30 * 86400 }
     for c, since in ipairs(periods) do
         local s = AH.LedgerSummary(since)

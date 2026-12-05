@@ -874,15 +874,20 @@ function ns.AHPurgeOld()
     local r = realm(false)
     if not r then return 0 end
     local today = math.floor(time() / 86400)
-    local n = 0
+    local n, kept = 0, 0
     for id, s in pairs(r.items) do
         local d = dayOf(s)
         if not d or today - d > KEEP_DAYS then
             r.items[id] = nil
             cache[id] = nil
             n = n + 1
+        else
+            kept = kept + 1
         end
     end
+    -- nombre d objets connus recompte (il restait trop haut jusqu au
+    -- prochain releve complet)
+    r.nItems = kept
     if n > 0 then version = version + 1 end
     return n
 end

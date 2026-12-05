@@ -135,13 +135,17 @@ local dirty = true            -- base changee depuis
 local announceNext = false
 
 local total = 0
-local function countItems()
-    local n, id = 0, ns.AHNextItem and ns.AHNextItem(nil)
+-- objets de la base, figes au debut de la recherche : elle dure plusieurs
+-- images, et la capture des recherches de l HV ajoute des cles a la base
+-- entre-temps (parcours par next() alors indefini : objets sautes ou vus
+-- deux fois). Un objet efface entre-temps est simplement sans valeur.
+local function itemIds()
+    local ids, id = {}, ns.AHNextItem and ns.AHNextItem(nil)
     while id do
-        n = n + 1
+        ids[#ids + 1] = id
         id = ns.AHNextItem(id)
     end
-    return n
+    return ids
 end
 
 -- retry : seconde recherche apres la demande au client des objets
@@ -149,9 +153,13 @@ end
 local function startSearch(announce, retry)
     local o = opts()
     if not o or not ns.AHNextItem then return end
-    job = { phase = "items", prev = nil, found = { resale = {}, de = {}, craft = {} }, seen = 0, retry = retry }
-    total = countItems() + (fabReady() and F.Count() or 0)
+    local ids = itemIds()
+    job = { phase = "items", ids = ids, i = 0, prev = nil, found = { resale = {}, de = {}, craft = {} }, seen = 0, retry = retry }
+    total = #ids + (fabReady() and F.Count() or 0)
     announceNext = announce or false
+    -- ici et non a la fin : un changement de la base pendant la recherche
+    -- (objets ajoutes, absents de la liste figee) la fera refaire
+    dirty = false
 end
 AH.DealSearch = startSearch
 
@@ -183,7 +191,6 @@ local function finish()
     local again = job.ctx and job.ctx.loading > 0 and not job.retry
     job = nil
     builtAt = GetTime()
-    dirty = false
     local o = opts()
     if announceNext and o and o.announce then
         local r, d, c = deals.resale, deals.de, deals.craft
@@ -209,13 +216,14 @@ local function stepSearch()
     for _ = 1, SLICE do
         if t0 and clock() - t0 > BUDGET_MS then return end
         if job.phase == "items" then
-            local id = ns.AHNextItem(job.prev)
+            job.i = job.i + 1
+            local id = job.ids[job.i]
             if id == nil then
                 -- objets de la base faits : les recettes (module Metiers)
+                job.ids = nil
                 if not fabReady() then finish() return end
                 job.phase, job.prev, job.ctx = "craft", nil, F.Context()
             else
-                job.prev = id
                 job.seen = job.seen + 1
                 local r, d = evaluate(id, o)
                 if r then job.found.resale[#job.found.resale + 1] = r end

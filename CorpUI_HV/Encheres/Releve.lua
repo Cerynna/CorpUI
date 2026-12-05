@@ -129,6 +129,23 @@ local function nextGoldMail()
     end
 end
 
+-- derniere prise faite : le courrier est vide (il reste affiche un moment
+-- sans or) ou a disparu (nombre de courriers change). Sa cle index:montant
+-- est alors oubliee : le courrier suivant glisse a cet index, souvent avec
+-- le meme montant (ventes identiques), et passait pour deja tente (attente
+-- de 3 s puis saute : une vente identique sur deux restait dans la boite).
+-- Toujours plein et meme nombre : la cle reste (attente, puis on le saute).
+local function settle()
+    local last = run.last
+    if not last then return end
+    local n = num(call(GetInboxNumItems)) or 0
+    local money = header(last.i)
+    if n ~= last.n or money ~= last.money then
+        run.tried[last.key] = nil
+        run.last = nil
+    end
+end
+
 local function step()
     if not run then return end
     if not inboxShown() or InCombatLockdown() then stop() return end
@@ -136,6 +153,7 @@ local function step()
     local now = GetTime()
     if now < run.next then return end
     if AH.LedgerScanMail then pcall(AH.LedgerScanMail) end
+    settle()
     local i, money, tried = nextGoldMail()
     if not i or run.takes >= MAX_TAKES then finish() return end
     if tried then
@@ -143,7 +161,9 @@ local function step()
         run.next = now + GAP
         return
     end
-    run.tried[i .. ":" .. money] = now
+    local key = i .. ":" .. money
+    run.tried[key] = now
+    run.last = { key = key, i = i, money = money, n = num(call(GetInboxNumItems)) or 0 }
     local ok = pcall(TakeInboxMoney, i)
     if not ok then stop(L.MAIL_BLOCKED) return end
     run.takes = run.takes + 1

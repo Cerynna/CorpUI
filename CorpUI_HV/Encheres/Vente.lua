@@ -183,7 +183,8 @@ local function roundNear(v, step) return math.floor(v / step + 0.5) * step end
 -- full = resultats arrives } ou nil (repli : base de prix, peut contenir
 -- ma propre annonce). Renvoie { rec, status, low, floor, normal, ceil,
 -- floorWhy, base, live, ... } ; status : "mine", "undercut", "floor",
--- "ceil", "alone", "nodata".
+-- "ceil", "alone" (personne n en vend : prix normal, ou le plancher si
+-- aucun prix n est connu), "nodata".
 function AH.SellPlan(id, live)
     local s = settingsOf(id)
     local v = ns.AHValues and ns.AHValues(id)
@@ -385,7 +386,11 @@ local function statusText(p)
         return string.format(L.SELL_ST_FLOOR, M(p.low or 0), M(p.floor))
     end
     if s == "ceil" then return string.format(L.SELL_ST_CEIL, M(p.low or 0)) end
-    if s == "alone" then return string.format(L.SELL_ST_ALONE, p.settings.normal, L[BASE_TEXT[p.settings.base]] or "") end
+    if s == "alone" then
+        -- aucun prix connu : le conseil est le plancher (prix marchand ou fabrication)
+        if not p.normal then return string.format(L.SELL_ST_ALONE_FLOOR, L[WHY_TEXT[p.floorWhy]] or "") end
+        return string.format(L.SELL_ST_ALONE, p.settings.normal, L[BASE_TEXT[p.settings.base]] or "")
+    end
     return L[STATUS_TEXT[s]] or ""
 end
 
