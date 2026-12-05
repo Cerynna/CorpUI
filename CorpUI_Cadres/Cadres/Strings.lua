@@ -631,6 +631,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "Show this frame",
         CAST_BAR_HEAD = "Cast bar",
         GROUP_ICONS_HEAD = "Debuff icons",
+        GROUP_ICONS_NOTE = "The debuff to dispel has its own large icon: %s › %s",
         AURAS_FILTER_MODE = "Aura filter",
     },
     frFR = {
@@ -642,6 +643,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "Afficher ce cadre",
         CAST_BAR_HEAD = "Barre de sort",
         GROUP_ICONS_HEAD = "Icônes de debuffs",
+        GROUP_ICONS_NOTE = "Le debuff à dissiper a sa propre grande icône : %s › %s",
         AURAS_FILTER_MODE = "Filtre d'auras",
     },
     deDE = {
@@ -653,6 +655,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "Dieses Fenster anzeigen",
         CAST_BAR_HEAD = "Zauberleiste",
         GROUP_ICONS_HEAD = "Debuff-Symbole",
+        GROUP_ICONS_NOTE = "Der bannbare Debuff hat ein eigenes großes Symbol: %s › %s",
         AURAS_FILTER_MODE = "Aurenfilter",
     },
     esES = {
@@ -664,6 +667,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "Mostrar este marco",
         CAST_BAR_HEAD = "Barra de lanzamiento",
         GROUP_ICONS_HEAD = "Iconos de perjuicios",
+        GROUP_ICONS_NOTE = "El perjuicio disipable tiene su propio icono grande: %s › %s",
         AURAS_FILTER_MODE = "Filtro de auras",
     },
     ptBR = {
@@ -675,6 +679,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "Mostrar este quadro",
         CAST_BAR_HEAD = "Barra de lançamento",
         GROUP_ICONS_HEAD = "Ícones de penalidades",
+        GROUP_ICONS_NOTE = "A penalidade dissipável tem seu próprio ícone grande: %s › %s",
         AURAS_FILTER_MODE = "Filtro de auras",
     },
     itIT = {
@@ -686,6 +691,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "Mostra questo riquadro",
         CAST_BAR_HEAD = "Barra di lancio",
         GROUP_ICONS_HEAD = "Icone delle penalità",
+        GROUP_ICONS_NOTE = "La penalità dissolvibile ha la sua icona grande: %s › %s",
         AURAS_FILTER_MODE = "Filtro delle aure",
     },
     ruRU = {
@@ -697,6 +703,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "Показывать эту рамку",
         CAST_BAR_HEAD = "Полоса заклинаний",
         GROUP_ICONS_HEAD = "Значки дебаффов",
+        GROUP_ICONS_NOTE = "У снимаемого дебаффа есть свой большой значок: %s › %s",
         AURAS_FILTER_MODE = "Фильтр аур",
     },
     zhCN = {
@@ -708,6 +715,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "显示此框体",
         CAST_BAR_HEAD = "施法条",
         GROUP_ICONS_HEAD = "减益图标",
+        GROUP_ICONS_NOTE = "可驱散的减益另有大图标：%s › %s",
         AURAS_FILTER_MODE = "光环过滤",
     },
     zhTW = {
@@ -719,6 +727,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "顯示此框架",
         CAST_BAR_HEAD = "施法條",
         GROUP_ICONS_HEAD = "減益圖示",
+        GROUP_ICONS_NOTE = "可驅散的減益另有大圖示：%s › %s",
         AURAS_FILTER_MODE = "光環過濾",
     },
     koKR = {
@@ -730,6 +739,7 @@ ns.AddStrings({
         FRAMES_OPT_SHOW = "이 프레임 표시",
         CAST_BAR_HEAD = "시전바",
         GROUP_ICONS_HEAD = "약화 효과 아이콘",
+        GROUP_ICONS_NOTE = "해제할 약화 효과는 큰 아이콘이 따로 있습니다: %s › %s",
         AURAS_FILTER_MODE = "오라 필터",
     },
 })

@@ -1292,6 +1292,19 @@ function ns.UI.Form(parent, y, onChange, width)
         table.insert(self.refreshers, function() sel:Refresh() end)
         return sel
     end
+    -- ligne d aide grise sur toute la largeur (renvoi vers un autre reglage)
+    function form:Note(text)
+        self:EndColumns()
+        local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, self.y - 2)
+        fs:SetWidth(self.width - 16)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        fs:SetText(text)
+        local h = fs:GetStringHeight() or 0
+        self.y = self.y - math.max(16, math.ceil(h) + 6)
+        return fs
+    end
     -- ancien reglage a boutons (texte + - / +), garde pour les cas speciaux
     function form:Stepper(textFn, change)
         self:EndColumns()

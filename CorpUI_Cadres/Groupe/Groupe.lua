@@ -1647,6 +1647,10 @@ function ns.FramesOpt.Healers(parent, y)
     heal:Number(L.GROUP_HEAL_ICON_MAX, function() return hs.iconMax end, function(v) hs.iconMax = v end, 1, ICON_MAX)
     heal:Number(L.GROUP_HEAL_ICON_SIZE, function() return hs.iconSize end, function(v) hs.iconSize = v end, 8, 30)
     heal:EndColumns()
+    -- la grande icone du debuff a dissiper se regle dans Dissipation
+    if ns.ModuleOn("dissipation") and ns.AddonLoaded and ns.AddonLoaded("CorpUI_Dissipation") then
+        heal:Note(string.format(L.GROUP_ICONS_NOTE, L.PAGE_RAIDCARE, L.MOD_DISPEL))
+    end
     -- mes soins sur la duree (19/10)
     heal:Header(L.GROUP_HOTS_HEAD)
     heal:Columns(2)
