@@ -2626,7 +2626,7 @@ local ADDON_OF = {
     clics = "CorpUI_Clics",
     persos = "CorpUI_Persos", metiers = "CorpUI_Metiers", hv = "CorpUI_HV", compta = "CorpUI_HV", dez = "CorpUI_HV",
     essences = "CorpUI_HV",
-    talents = "CorpUI_Talents", sorts = "CorpUI_Sorts", jeux = "CorpUI_Jeux", murloc = "CorpUI_Jeux",
+    talents = "CorpUI_Talents", sorts = "CorpUI_Sorts", guide = "CorpUI_Guide", jeux = "CorpUI_Jeux", murloc = "CorpUI_Jeux",
     minerais = "CorpUI_Jeux", podometre = "CorpUI_Jeux", eboulis = "CorpUI_Jeux",
     joaillier = "CorpUI_Jeux", siege = "CorpUI_Jeux", chats = "CorpUI_Jeux",
 }
@@ -2879,6 +2879,8 @@ local PAGES = {
     { key = "hv", cmds = { "hv", "compta", "essences" } },
     { key = "talents", cmds = { "talents" } },
     { key = "sorts", cmds = { "sorts" } },
+    -- guide de montee (CorpUI_Guide, hors paquet : sans lui, pas d onglet)
+    { key = "guide", cmds = { "guide" } },
     { key = "erreurs", cmds = { "erreurs" } },
     -- une seule carte pour tous les mini-jeux (CorpUI_Jeux/Jeux/Jeux.lua)
     { key = "jeux", label = "PAGE_GAMES", cmds = { "jeux" }, scroll = true },
