@@ -93,16 +93,48 @@ end
 -- contexte d une recherche : qui connait quelle recette (releves du module
 -- Metiers, tous les personnages du compte), metiers et rangs des
 -- personnages (module Persos), paliers d achat des composants deja lus
+-- metiers du livre des metiers (principaux, secourisme, peche, cuisine) :
+-- seuls ceux-la peuvent etre abandonnes
+local BOOK_LINES = { 129, 164, 165, 171, 182, 185, 186, 197, 202, 333, 356, 393 }
+
+-- metiers d un personnage d apres Persos (noms donnes par le jeu) : { nom =
+-- vrai }, ou nil si on ne peut pas juger (pas de releve, liste vide, ou
+-- aucun nom qui corresponde aux noms des metiers vus d ici)
+local function profsOf(a, bookNames)
+    if type(a) ~= "table" or type(a.profs) ~= "table" then return nil end
+    local set, match = {}, false
+    for _, p in ipairs(a.profs) do
+        if type(p) == "table" and type(p.name) == "string" then
+            set[p.name] = true
+            if bookNames[p.name] then match = true end
+        end
+    end
+    return match and set or nil
+end
+
 function F.Context()
     local ctx = { known = {}, ranks = {}, mine = {}, reag = {}, loading = 0 }
+    local root = ns.InitRoot and ns.InitRoot()
+    local alts = root and root.alts
     local M = ns.Craft
     local d = M and M.DB and M.DB()
     if type(d) == "table" and type(d.known) == "table" then
+        -- une recette d un metier abandonne reste dans le releve de Metiers
+        -- (rien ne le vide) : le perso ne la connait plus. Dans le doute
+        -- (perso sans releve Persos, noms qui ne correspondent pas), gardee.
+        local S = ns.CraftSkill
+        local bookNames, bookSkill = {}, {}
+        for _, line in ipairs(BOOK_LINES) do
+            bookNames[F.ProfName(line)], bookSkill[line] = true, true
+        end
         for char, k in pairs(d.known) do
             if type(k) == "table" then
+                local has = profsOf(type(alts) == "table" and alts[char], bookNames)
                 for _, rid in pairs(k) do
                     rid = num(rid)
-                    if rid then
+                    local r = rid and has and S and S.Recipe and S.Recipe(rid)
+                    local skill = r and num(r.skill)
+                    if rid and not (skill and bookSkill[skill] and not has[F.ProfName(skill)]) then
                         local t = ctx.known[rid] or {}
                         t[#t + 1] = shortName(char)
                         ctx.known[rid] = t
@@ -111,8 +143,6 @@ function F.Context()
             end
         end
     end
-    local root = ns.InitRoot and ns.InitRoot()
-    local alts = root and root.alts
     if type(alts) == "table" then
         for char, a in pairs(alts) do
             if type(a) == "table" and type(a.profs) == "table" then
@@ -131,15 +161,11 @@ function F.Context()
 end
 
 -- prix d une fourniture chez un marchand (releve par le module Metiers a
--- chaque visite, ou fourniture connue : fils, sel, fioles...) ; nil sinon
+-- chaque visite, ou fourniture connue : fils, sel, fioles...) ; nil sinon.
+-- Meme regle que la file et la montee de Metiers (une seule source).
 local function vendorCost(item)
-    local M = ns.Craft
-    local d = M and M.DB and M.DB()
-    local seen = d and type(d.vendor) == "table" and num(d.vendor[item])
-    if seen and seen > 0 then return seen end
     local S = ns.CraftSkill
-    local e = S and S.Item and S.Item(item)
-    if e and e.buy > 0 and S.VENDOR and S.VENDOR[item] then return e.buy / e.stack end
+    return S and S.VendorPrice and S.VendorPrice(item)
 end
 
 -- paliers d achat d un composant { { prix unitaire, quantite, marchand } },
