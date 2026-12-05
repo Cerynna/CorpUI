@@ -217,3 +217,18 @@ ns.AddStrings({
     koKR = { QUESTS_WITH = "함께: %s", QUESTS_PARTY_MORE = "+%d", QUESTS_PARTY_UNKNOWN = "진행 상황 알 수 없음",
              QUESTS_OPT_PARTY = "각 퀘스트 아래에 해당 퀘스트를 가진 파티원 표시" },
 })
+
+-- Options (05/12) : quetes auto sans le module Experience (coupe ou
+-- addon pas charge), note a la place de sa case
+ns.AddStrings({
+    enUS = { QUESTS_NEED_XP = "Auto accept / turn in quests: needs the Experience module (Modules page)" },
+    frFR = { QUESTS_NEED_XP = "Accepter / rendre les quêtes auto : nécessite le module Expérience (page Modules)" },
+    deDE = { QUESTS_NEED_XP = "Quests automatisch annehmen / abgeben: benötigt das Modul Erfahrung (Seite Module)" },
+    esES = { QUESTS_NEED_XP = "Aceptar / entregar misiones automáticamente: requiere el módulo Experiencia (página Módulos)" },
+    ptBR = { QUESTS_NEED_XP = "Aceitar / entregar missões automaticamente: requer o módulo Experiência (página Módulos)" },
+    itIT = { QUESTS_NEED_XP = "Accettare / consegnare missioni in automatico: richiede il modulo Esperienza (pagina Moduli)" },
+    ruRU = { QUESTS_NEED_XP = "Авто-принятие / сдача заданий: нужен модуль «Опыт» (страница «Модули»)" },
+    zhCN = { QUESTS_NEED_XP = "自动接受 / 交付任务：需要“经验”模块（“模块”页面）" },
+    zhTW = { QUESTS_NEED_XP = "自動接受 / 交付任務：需要「經驗」模組（「模組」頁面）" },
+    koKR = { QUESTS_NEED_XP = "퀘스트 자동 수락 / 완료: 경험치 모듈이 필요합니다 (모듈 페이지)" },
+})

@@ -1283,14 +1283,20 @@ local function buildWindow()
         function(v) db.party = v update() end)
     -- quetes acceptees / rendues seules : reglage du module Experience
     -- (CorpUIDB.xp.autoQuest, cree a sa connexion), lu par lui a chaque
-    -- dialogue de PNJ : l ecrire suffit
-    form:Check(L.XP_OPT_AUTOQUEST, function()
-        local xp = ns.InitRoot().xp
-        return xp and xp.autoQuest
-    end, function(v)
-        local xp = ns.InitRoot().xp
-        if xp then xp.autoQuest = v end
-    end)
+    -- dialogue de PNJ : l ecrire suffit. Module coupe ou addon pas charge
+    -- (05/12) : personne ne lirait la case et son libelle vit dans
+    -- CorpUI_Experience, une note grise la remplace
+    if ns.ModuleOn("xp") and ns.AddonLoaded and ns.AddonLoaded("CorpUI_Experience") then
+        form:Check(L.XP_OPT_AUTOQUEST, function()
+            local xp = ns.InitRoot().xp
+            return xp and xp.autoQuest
+        end, function(v)
+            local xp = ns.InitRoot().xp
+            if xp then xp.autoQuest = v end
+        end)
+    else
+        form:Note(L.QUESTS_NEED_XP)
+    end
     local hint = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("TOPLEFT", win, "TOPLEFT", 8, form.y - 6)
     hint:SetWidth(420)
