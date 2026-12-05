@@ -116,6 +116,7 @@ end
 
 -- case du panneau Habillage (Skins.lua)
 function ns.MoveOptions(form)
+    form:Header(L.SKINS_MOVE_HEAD)
     form:Check(L.SKINS_OPT_MOVE, function() return db and db.move end, function(v)
         if not db then return end
         db.move = v and true or false
