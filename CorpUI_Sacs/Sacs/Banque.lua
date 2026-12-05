@@ -45,10 +45,8 @@ local buttons = {}     -- "sac:place" -> bouton
 local bagSlots = {}    -- emplacements de sacs de banque (onglets 2..max)
 local sections = {}
 local bankOpen = false
-local blizzWanted = false   -- "Blizzard" : fenetre du jeu jusqu a la fermeture
 local hoverTab              -- conteneur survole dans la rangee des sacs
 local pending = false
-local confirmAt             -- achat : premier clic
 
 local function charType() return Enum and Enum.BankType and Enum.BankType.Character end
 
@@ -215,7 +213,7 @@ local function refreshCost()
     costText:Show()
     buyBtn:Show()
     buyBtn:SetEnabled(afford)
-    if not confirmAt then buyBtn:SetText(gstr("BANKSLOTPURCHASE", L.BANK_BUY)) end
+    buyBtn:SetText(gstr("BANKSLOTPURCHASE", L.BANK_BUY))
 end
 
 local function updateAll()
@@ -528,7 +526,7 @@ local function build()
         layout()
     end)
     frame:SetScript("OnHide", function()
-        hoverTab, confirmAt = nil, nil
+        hoverTab = nil
     end)
 end
 
@@ -547,7 +545,7 @@ end
 ---------------------------------------------------------------------------
 
 local function showBank()
-    if not enabled() or not bankOpen or blizzWanted then return end
+    if not enabled() or not bankOpen then return end
     if not frame then build() end
     blizzBank(true)
     frame:Show()
@@ -616,19 +614,19 @@ ev:SetScript("OnEvent", function(_, event)
     end
     if not db or not S then return end
     if event == "BANKFRAME_OPENED" then
-        bankOpen, blizzWanted = true, false
+        bankOpen = true
         if not enabled() then blizzBank(false) return end
         showBank()
         -- la fenetre de Blizzard s affiche juste apres et achete l onglet
         -- de base (gratuit) : on repasse une fois
         C_Timer.After(0.2, function()
-            if bankOpen and enabled() and not blizzWanted then
+            if bankOpen and enabled() then
                 blizzBank(true)
                 schedule()
             end
         end)
     elseif event == "BANKFRAME_CLOSED" then
-        bankOpen, blizzWanted = false, false
+        bankOpen = false
         if frame then frame:Hide() end
         -- la fenetre de Blizzard reste reduite tant que la banque CorpUI
         -- est active (elle est fermee a cet instant)
