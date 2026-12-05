@@ -53,9 +53,26 @@ local function say(msg)
     chat(PREFIX .. msg)
 end
 
+-- Cle du cache de l entraineur (SpellsAheadDB est commun a tout le compte).
+-- Mage et pretre : la race en plus, elle fixe la faction en Classic. Leur
+-- entraineur ne propose que les teleportations et portails de la faction,
+-- et les sorts raciaux du pretre : une cle par classe seule melangeait ceux
+-- de tous les personnages du compte. Les autres classes n ont rien de racial
+-- chez l entraineur et gardent leur cle (listes deja en cache relues).
+-- nil si la race est illisible : rien lu ni ecrit plutot que de remelanger.
+local RACIAL_TRAINER = { MAGE = true, PRIEST = true }
+
 local function classKey()
     local _, fileName = UnitClass("player")
-    return fileName or "UNKNOWN"
+    if type(fileName) ~= "string" or (issecretvalue and issecretvalue(fileName)) then
+        return "UNKNOWN"
+    end
+    if not RACIAL_TRAINER[fileName] then return fileName end
+    local _, race = UnitRace("player")
+    if type(race) ~= "string" or (issecretvalue and issecretvalue(race)) or race == "" then
+        return nil
+    end
+    return fileName .. "-" .. race
 end
 
 local function playerLevel()
@@ -393,6 +410,15 @@ end
 local function migrateCache()
     local db = SpellsAheadDB
     if not db or type(db.trainer) ~= "table" then return end
+
+    -- Mage et pretre sont ranges par race (classKey) : leurs anciennes listes
+    -- par classe seule melangeaient factions et races. Jetees, pas reprises
+    -- (on ne sait plus d ou vient chaque sort) ; l entraineur les remplit de
+    -- nouveau a la prochaine visite. Cle plus jamais ecrite : sans effet ensuite.
+    for class in pairs(RACIAL_TRAINER) do
+        db.trainer[class] = nil
+    end
+
     if db.cacheVersion == CACHE_VERSION then return end
 
     local dropped = 0
@@ -475,6 +501,8 @@ local function readAllServices()
     local db  = SpellsAheadDB
     db.trainer = db.trainer or {}
     local key = classKey()
+    -- race illisible (mage, pretre) : rien ecrit plutot que de remelanger
+    if not key then return 0 end
 
     -- Fusion avec ce qui est deja connu : un entraineur ne montre pas
     -- forcement tout, et on visite plusieurs entraineurs au fil des niveaux.
@@ -1737,7 +1765,7 @@ local function buildDump()
     local en = _G.Enum
 
     add("== contexte ==")
-    add("  classe=%s niveau=%d", classKey(), playerLevel())
+    add("  classe=%s niveau=%d", tostring(classKey()), playerLevel())
 
     add("== Enum.SpellBookItemType ==")
     if type(en) == "table" and type(en.SpellBookItemType) == "table" then
