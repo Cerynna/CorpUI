@@ -698,6 +698,9 @@ end
 
 local function report(w, channel)
     if InCombatLockdown() then ns.Say(L.CM_REPORT_COMBAT) return end
+    -- verrou des messages (rencontre, ex. mort pendant un boss : plus en
+    -- combat) : SendChatMessage d un addon y est bloque, pcall n y change rien
+    if ns.Comm and ns.Comm.ChatLocked and ns.Comm.ChatLocked() then ns.Say(L.CHAT_LOCKED) return end
     local mode = MODE_BY_KEY[w.conf.mode]
     if mode.threat then
         local list = ns.Threat.Collect()
@@ -810,6 +813,7 @@ local function doMenu(w, v)
         w.f:Hide()
     elseif v == "lock" then
         db.locked = not db.locked
+        dirty = true   -- poignee de taille montree ou cachee (refreshWindow)
     elseif v == "options" then
         if ns.OpenMeterOptions then ns.OpenMeterOptions() end
     elseif type(v) == "string" and v:find("^report:") then
@@ -1000,12 +1004,13 @@ local function rowAt(w, i, step)
 end
 
 -- mode Menace : la cible dans le titre, le groupe sur sa liste de menace ;
--- au deverrouillage, lignes fictives
-local function refreshThreat(w, mode)
+-- au deverrouillage, lignes fictives ; list : deja relevee (une lecture
+-- pour toutes les fenetres Menace), sinon relevee ici
+local function refreshThreat(w, mode, list)
     if not pcall(w.mode.fs.SetFormattedText, w.mode.fs, "%s  |cff9a93aa%s|r", modeName(mode), ns.Threat.TargetName()) then
         w.mode.fs:SetText(modeName(mode))
     end
-    local list = ns.moversShown and ns.Threat.Fake() or ns.Threat.Collect()
+    list = list or (ns.moversShown and ns.Threat.Fake() or ns.Threat.Collect())
     local n = #list
     local step = db.barHeight + db.barSpacing
     local visible = math.max(1, math.floor((w.body:GetHeight() + db.barSpacing) / step))
@@ -1025,12 +1030,12 @@ local function refreshThreat(w, mode)
     if n == 0 then w.note:SetText(ns.Threat.HostileTarget() and L.THREAT_NONE or L.THREAT_NO_TARGET) end
 end
 
-refreshWindow = function(w)
+refreshWindow = function(w, threatList)
     local conf = w.conf
     local mode = MODE_BY_KEY[conf.mode]
     w.grip:SetShown(not db.locked)
     windowAlpha(w.f)
-    if mode.threat and ns.Threat then return refreshThreat(w, mode) end
+    if mode.threat and ns.Threat then return refreshThreat(w, mode, threatList) end
     w.note:Hide()
     w.mode.fs:SetText(modeName(mode) .. "  |cff9a93aa" .. sessionLabel(conf.session) .. "|r")
     local session = fetch(conf.mode, conf.session)
@@ -1086,6 +1091,19 @@ local function refreshAll()
         if w.f:IsShown() then refreshWindow(w) end
     end
     refreshDetail()
+end
+
+-- menace relevee 5 fois par seconde : les fenetres Menace seules (une
+-- lecture pour toutes) ; les autres et le detail restent sur evenement
+local function refreshThreatOnly()
+    local list
+    for _, w in ipairs(windows) do
+        local m = MODE_BY_KEY[w.conf.mode]
+        if m and m.threat and w.f:IsShown() then
+            if not list and ns.Threat then list = ns.moversShown and ns.Threat.Fake() or ns.Threat.Collect() end
+            refreshWindow(w, list)
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1212,23 +1230,15 @@ for _, e in ipairs({ "PLAYER_LOGIN", "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAM
     pcall(ev.RegisterEvent, ev, e)
 end
 
--- une fenetre affiche la menace : relevee 5 fois par seconde
-local function threatShown()
-    for _, w in ipairs(windows) do
-        if w.f:IsShown() and MODE_BY_KEY[w.conf.mode] and MODE_BY_KEY[w.conf.mode].threat then return true end
-    end
-    return false
-end
-
 -- rafraichissement : sur evenement (au plus 5 fois par seconde), et chaque
--- seconde en combat (les valeurs par seconde bougent)
+-- seconde en combat (les valeurs par seconde bougent) ; une fenetre Menace :
+-- elle seule 5 fois par seconde (avant : toutes les fenetres et le detail)
 local tick = 0
 ns.Every(0.2, function(dt)
     if not db or not db.enabled then return end
     tick = tick + dt
     if tick >= 1 and InCombatLockdown() then tick = 0 dirty = true end
-    if threatShown() then dirty = true end
-    if dirty then refreshAll() end
+    if dirty then refreshAll() else refreshThreatOnly() end
 end, "Compteur", "compteur")
 
 ns.Listen(function() if db then dirty = true styleVer = styleVer + 1 end end)

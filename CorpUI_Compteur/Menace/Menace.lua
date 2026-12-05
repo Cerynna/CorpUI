@@ -29,6 +29,8 @@ local TANK_ICON = "Interface\\GroupFrame\\UI-Group-MainTankIcon"
 local db
 local warnFrame
 local warned = false
+local calmSince          -- danger retombe depuis (% secret : son reamorce apres un delai)
+local REARM_DELAY = 5    -- secondes sans danger avant que le son puisse rejouer
 
 local function readable(v) return not issecret(v) and v ~= nil end
 -- valeur par defaut sans tester une valeur secrete (test et comparaison interdits)
@@ -156,6 +158,7 @@ local function checkWarn()
     if not db.warn or ns.moversShown or role() == "TANK" or not inCombat() or not hostileTarget() then
         hideWarn()
         warned = false
+        calmSince = nil
         return
     end
     -- ma ligne seule (avant : tout le groupe releve 5 fois par seconde)
@@ -179,10 +182,24 @@ local function checkWarn()
             pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "Master")
         end
         warned = true
+        calmSince = nil
     else
         hideWarn()
-        -- reamorcee nettement sous le seuil (pas de son en boucle)
-        if not pct or pct < db.warnPct - 10 then warned = false end
+        -- reamorcee nettement sous le seuil (pas de son en boucle) ; % secret
+        -- (boss) : seul l etat compte et il oscille 0/1 quand on talonne le
+        -- tank, d ou un delai sans danger avant de reamorcer
+        if pct then
+            if pct < db.warnPct - 10 then warned = false end
+            calmSince = nil
+        elseif warned then
+            local now = GetTime()
+            if not calmSince then
+                calmSince = now
+            elseif now - calmSince >= REARM_DELAY then
+                warned = false
+                calmSince = nil
+            end
+        end
     end
 end
 
