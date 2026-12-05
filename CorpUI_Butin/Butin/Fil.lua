@@ -587,7 +587,7 @@ local function buildOptions()
     form:Columns(2)
     for _, k in ipairs({ { "items", L.FEED_ITEMS }, { "crafted", L.FEED_CRAFTED }, { "money", L.FEED_MONEY },
                          { "xp", L.FEED_XP }, { "rep", L.FEED_REP }, { "quests", L.FEED_QUESTS } }) do
-        form:Switch(k[2], function() return db[k[1]] end, function(v) db[k[1]] = v end)
+        form:Check(k[2], function() return db[k[1]] end, function(v) db[k[1]] = v end)
     end
     form:EndColumns()
     local qualities, qnames = {}, {}
@@ -611,7 +611,7 @@ local function buildOptions()
     form:Cycle(L.FEED_GROW, { "up", "down" }, { up = L.FEED_GROW_UP, down = L.FEED_GROW_DOWN },
         function() return db.grow end, function(v) db.grow = v end)
     form:EndColumns()
-    form:Switch(L.FEED_GPH, function() return db.gph end, function(v) db.gph = v end)
+    form:Check(L.FEED_GPH, function() return db.gph end, function(v) db.gph = v end)
     form:Gap(4)
     local prev = ns.UI.Button(win, L.FEED_PREVIEW, 130, function()
         holder.manualPreview = not previewOn

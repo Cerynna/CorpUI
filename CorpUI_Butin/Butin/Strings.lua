@@ -5,7 +5,7 @@ if CorpUI and next(ns) == nil then ns = CorpUI end   -- espace de noms du noyau 
 ns.AddStrings({
     enUS = {
         MOD_LOOT = "Loot",
-        LT_DESC = "Our loot window and group loot rolls (Need / Greed / Pass).",
+        LT_DESC = "our loot window and group loot rolls (Need / Greed / Pass)",
         LT_OPT_ENABLE = "Use the CorpUI loot window",
         LT_OPT_ROLLS = "Use the CorpUI group loot rolls",
         LT_OPT_BLIZZ = "Hide the game's windows replaced by CorpUI",
@@ -30,10 +30,10 @@ ns.AddStrings({
     },
     frFR = {
         MOD_LOOT = "Butin",
-        LT_DESC = "Notre fenêtre de butin et les jets de groupe (Besoin / Cupidité / Passer).",
+        LT_DESC = "notre fenêtre de butin et les jets de groupe (Besoin / Cupidité / Passer)",
         LT_OPT_ENABLE = "Utiliser la fenêtre de butin CorpUI",
         LT_OPT_ROLLS = "Utiliser les jets de groupe CorpUI",
-        LT_OPT_BLIZZ = "Masquer les fenêtres du jeu remplacées par CorpUI",
+        LT_OPT_BLIZZ = "Masquer les fenêtres de Blizzard remplacées par CorpUI",
         LT_H_WINDOW = "Fenêtre de butin",
         LT_H_ROLLS = "Jets de groupe",
         LT_ICON_SIZE = "Taille des icônes : %d",
@@ -55,7 +55,7 @@ ns.AddStrings({
     },
     deDE = {
         MOD_LOOT = "Beute",
-        LT_DESC = "Unser Beutefenster und die Gruppenwuerfe (Bedarf / Gier / Passen).",
+        LT_DESC = "unser Beutefenster und die Gruppenwürfe (Bedarf / Gier / Passen)",
         LT_OPT_ENABLE = "CorpUI-Beutefenster verwenden",
         LT_OPT_ROLLS = "CorpUI-Gruppenwuerfe verwenden",
         LT_OPT_BLIZZ = "Von CorpUI ersetzte Spielfenster ausblenden",
@@ -80,7 +80,7 @@ ns.AddStrings({
     },
     esES = {
         MOD_LOOT = "Botin",
-        LT_DESC = "Nuestra ventana de botin y las tiradas de grupo (Necesidad / Codicia / Pasar).",
+        LT_DESC = "nuestra ventana de botín y las tiradas de grupo (Necesidad / Codicia / Pasar)",
         LT_OPT_ENABLE = "Usar la ventana de botin de CorpUI",
         LT_OPT_ROLLS = "Usar las tiradas de grupo de CorpUI",
         LT_OPT_BLIZZ = "Ocultar las ventanas del juego sustituidas por CorpUI",
@@ -105,7 +105,7 @@ ns.AddStrings({
     },
     ptBR = {
         MOD_LOOT = "Saque",
-        LT_DESC = "Nossa janela de saque e as rolagens de grupo (Necessidade / Ganancia / Passar).",
+        LT_DESC = "nossa janela de saque e as rolagens de grupo (Necessidade / Ganância / Passar)",
         LT_OPT_ENABLE = "Usar a janela de saque do CorpUI",
         LT_OPT_ROLLS = "Usar as rolagens de grupo do CorpUI",
         LT_OPT_BLIZZ = "Ocultar as janelas do jogo substituidas pelo CorpUI",
@@ -130,7 +130,7 @@ ns.AddStrings({
     },
     itIT = {
         MOD_LOOT = "Bottino",
-        LT_DESC = "La nostra finestra del bottino e i tiri di gruppo (Necessita / Avidita / Passa).",
+        LT_DESC = "la nostra finestra del bottino e i tiri di gruppo (Necessità / Avidità / Passa)",
         LT_OPT_ENABLE = "Usa la finestra del bottino di CorpUI",
         LT_OPT_ROLLS = "Usa i tiri di gruppo di CorpUI",
         LT_OPT_BLIZZ = "Nascondi le finestre del gioco sostituite da CorpUI",
@@ -155,7 +155,7 @@ ns.AddStrings({
     },
     ruRU = {
         MOD_LOOT = "Добыча",
-        LT_DESC = "Наше окно добычи и групповые броски (Нужно / Не откажусь / Пас).",
+        LT_DESC = "наше окно добычи и групповые броски (Нужно / Не откажусь / Пас)",
         LT_OPT_ENABLE = "Окно добычи CorpUI",
         LT_OPT_ROLLS = "Групповые броски CorpUI",
         LT_OPT_BLIZZ = "Скрыть окна игры, замененные CorpUI",
@@ -180,7 +180,7 @@ ns.AddStrings({
     },
     zhCN = {
         MOD_LOOT = "拾取",
-        LT_DESC = "我们的拾取窗口和队伍掷骰（需求 / 贪婪 / 放弃）。",
+        LT_DESC = "我们的拾取窗口和队伍掷骰（需求 / 贪婪 / 放弃）",
         LT_OPT_ENABLE = "使用 CorpUI 拾取窗口",
         LT_OPT_ROLLS = "使用 CorpUI 队伍掷骰",
         LT_OPT_BLIZZ = "隐藏被 CorpUI 替换的游戏窗口",
@@ -205,7 +205,7 @@ ns.AddStrings({
     },
     zhTW = {
         MOD_LOOT = "拾取",
-        LT_DESC = "我們的拾取視窗和隊伍擲骰（需求 / 貪婪 / 放棄）。",
+        LT_DESC = "我們的拾取視窗和隊伍擲骰（需求 / 貪婪 / 放棄）",
         LT_OPT_ENABLE = "使用 CorpUI 拾取視窗",
         LT_OPT_ROLLS = "使用 CorpUI 隊伍擲骰",
         LT_OPT_BLIZZ = "隱藏被 CorpUI 取代的遊戲視窗",
@@ -230,7 +230,7 @@ ns.AddStrings({
     },
     koKR = {
         MOD_LOOT = "전리품",
-        LT_DESC = "CorpUI 전리품 창과 파티 주사위 (입찰 / 차비 / 포기).",
+        LT_DESC = "CorpUI 전리품 창과 파티 주사위 (입찰 / 차비 / 포기)",
         LT_OPT_ENABLE = "CorpUI 전리품 창 사용",
         LT_OPT_ROLLS = "CorpUI 파티 주사위 사용",
         LT_OPT_BLIZZ = "CorpUI가 대체한 게임 창 숨기기",

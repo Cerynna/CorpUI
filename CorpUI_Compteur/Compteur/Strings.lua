@@ -5,7 +5,7 @@ if CorpUI and next(ns) == nil then ns = CorpUI end   -- espace de noms du noyau 
 ns.AddStrings({
     enUS = {
         MOD_METER = "Meter",
-        CM_DESC = "Our damage meter: damage, healing, interrupts, dispels, deaths...",
+        CM_DESC = "our damage meter: damage, healing, interrupts, dispels, deaths",
         CM_CURRENT = "Current",
         CM_OVERALL = "Overall",
         CM_TARGETS = "Targets",
@@ -56,7 +56,7 @@ ns.AddStrings({
     },
     frFR = {
         MOD_METER = "Compteur",
-        CM_DESC = "Notre compteur : dégâts, soins, interruptions, dissipations, morts...",
+        CM_DESC = "notre compteur : dégâts, soins, interruptions, dissipations, morts",
         CM_CURRENT = "Actuel",
         CM_OVERALL = "Global",
         CM_TARGETS = "Cibles",
@@ -86,7 +86,7 @@ ns.AddStrings({
         CM_TIP_CLICK = "Clic : détail",
         CM_LAST_WINDOW = "la dernière fenêtre ne se ferme pas (désactive le compteur dans ses options)",
         CM_OPT_ENABLE = "Utiliser le compteur CorpUI",
-        CM_OPT_BLIZZ = "Masquer le compteur du jeu (il continue de compter en arrière-plan)",
+        CM_OPT_BLIZZ = "Masquer le compteur de Blizzard (il continue de compter en arrière-plan)",
         CM_OPT_BLIZZ_STYLE = "Si tu gardes le compteur du jeu : lui donner le style CorpUI",
         CM_H_LOOK = "Apparence",
         CM_H_BEHAVIOR = "Comportement",
@@ -107,7 +107,7 @@ ns.AddStrings({
     },
     deDE = {
         MOD_METER = "Zähler",
-        CM_DESC = "Unser Zähler: Schaden, Heilung, Unterbrechungen, Bannungen, Tode...",
+        CM_DESC = "unser Zähler: Schaden, Heilung, Unterbrechungen, Bannungen, Tode",
         CM_CURRENT = "Aktuell",
         CM_OVERALL = "Gesamt",
         CM_TARGETS = "Ziele",
@@ -158,7 +158,7 @@ ns.AddStrings({
     },
     esES = {
         MOD_METER = "Medidor",
-        CM_DESC = "Nuestro medidor: daño, sanación, interrupciones, disipaciones, muertes...",
+        CM_DESC = "nuestro medidor: daño, sanación, interrupciones, disipaciones, muertes",
         CM_CURRENT = "Actual",
         CM_OVERALL = "Total",
         CM_TARGETS = "Objetivos",
@@ -209,7 +209,7 @@ ns.AddStrings({
     },
     ptBR = {
         MOD_METER = "Medidor",
-        CM_DESC = "Nosso medidor: dano, cura, interrupções, dissipações, mortes...",
+        CM_DESC = "nosso medidor: dano, cura, interrupções, dissipações, mortes",
         CM_CURRENT = "Atual",
         CM_OVERALL = "Geral",
         CM_TARGETS = "Alvos",
@@ -260,7 +260,7 @@ ns.AddStrings({
     },
     itIT = {
         MOD_METER = "Contatore",
-        CM_DESC = "Il nostro contatore: danni, cure, interruzioni, dissoluzioni, morti...",
+        CM_DESC = "il nostro contatore: danni, cure, interruzioni, dissoluzioni, morti",
         CM_CURRENT = "Attuale",
         CM_OVERALL = "Totale",
         CM_TARGETS = "Bersagli",
@@ -311,7 +311,7 @@ ns.AddStrings({
     },
     ruRU = {
         MOD_METER = "Измеритель",
-        CM_DESC = "Наш измеритель: урон, исцеление, прерывания, рассеивания, смерти...",
+        CM_DESC = "наш измеритель: урон, исцеление, прерывания, рассеивания, смерти",
         CM_CURRENT = "Текущий",
         CM_OVERALL = "Всего",
         CM_TARGETS = "Цели",
@@ -362,7 +362,7 @@ ns.AddStrings({
     },
     zhCN = {
         MOD_METER = "统计",
-        CM_DESC = "我们的统计：伤害、治疗、打断、驱散、死亡……",
+        CM_DESC = "我们的统计：伤害、治疗、打断、驱散、死亡",
         CM_CURRENT = "当前",
         CM_OVERALL = "总计",
         CM_TARGETS = "目标",
@@ -413,7 +413,7 @@ ns.AddStrings({
     },
     zhTW = {
         MOD_METER = "統計",
-        CM_DESC = "我們的統計：傷害、治療、打斷、驅散、死亡……",
+        CM_DESC = "我們的統計：傷害、治療、打斷、驅散、死亡",
         CM_CURRENT = "目前",
         CM_OVERALL = "總計",
         CM_TARGETS = "目標",
@@ -464,7 +464,7 @@ ns.AddStrings({
     },
     koKR = {
         MOD_METER = "미터기",
-        CM_DESC = "우리 미터기: 피해, 치유, 차단, 해제, 죽음...",
+        CM_DESC = "우리 미터기: 피해, 치유, 차단, 해제, 죽음",
         CM_CURRENT = "현재",
         CM_OVERALL = "전체",
         CM_TARGETS = "대상",

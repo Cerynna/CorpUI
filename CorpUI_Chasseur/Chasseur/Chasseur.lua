@@ -392,8 +392,8 @@ local function buildOptions()
     form:Cycle(L.HUNTER_OPT_STYLE, { "ruler", "pill" }, { ruler = L.HUNTER_STYLE_RULER, pill = L.HUNTER_STYLE_PILL },
         function() return db.style end, function(v) db.style = v end)
     form:EndColumns()
-    form:Switch(L.HUNTER_OPT_PROBLEMS, function() return db.problems end, function(v) db.problems = v end)
-    form:Switch(L.HUNTER_OPT_SOUND, function() return db.sound end, function(v) db.sound = v end)
+    form:Check(L.HUNTER_OPT_PROBLEMS, function() return db.problems end, function(v) db.problems = v end)
+    form:Check(L.HUNTER_OPT_SOUND, function() return db.sound end, function(v) db.sound = v end)
     if ns.SoundChoices then
         local sel = form:Select(L.HUNTER_OPT_SOUNDSEL, ns.SoundChoices, function() return db.soundKey end, function(v)
             db.soundKey = v
