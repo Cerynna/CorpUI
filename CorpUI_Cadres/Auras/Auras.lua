@@ -854,7 +854,12 @@ local function filterMode(form, g)
     MODE_NAMES = MODE_NAMES or { off = L.AURAS_FMODE_OFF, black = L.AURAS_FMODE_BLACK, white = L.AURAS_FMODE_WHITE }
     form:Columns(2)
     form:Cycle(L.AURAS_FILTER_MODE, FILTER_MODES, MODE_NAMES,
-        function() return db and db.filter and db.filter.mode[g] or "off" end, function(v) db.filter.mode[g] = v end)
+        function() return db and db.filter and db.filter.mode[g] or "off" end, function(v)
+            db.filter.mode[g] = v
+            -- icones des cadres de groupe : hors de apply() (module Groupe),
+            -- reappliquees tout de suite comme pour une liste modifiee
+            if g == "group" and ns.GroupRefreshAuras then ns.GroupRefreshAuras() end
+        end)
     form:EndColumns()
     -- ce que le client sait filtrer par numero (AurasSpellFilter, targetSpec)
     form:Note(g == "target" and L.AURAS_FILTER_TARGET_NOTE or L.AURAS_FILTER_ALLY_NOTE)
