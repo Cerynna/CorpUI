@@ -1024,14 +1024,30 @@ local function createBar()
     handle.text:SetText(L.MOD_BUFFS or "Buffs")
     handle:RegisterForDrag("LeftButton")
     handle:RegisterForClicks("RightButtonUp")
+    -- la barre contient des boutons securises : en combat le jeu refuse
+    -- StartMoving, StopMovingOrSizing et SetPoint. Un glisser ne commence
+    -- que hors combat ; s il dure encore quand le combat arrive, il est
+    -- fini sur PLAYER_REGEN_DISABLED, juste avant le verrouillage (filet :
+    -- a la sortie du combat)
+    local function stopDrag()
+        if not handle.dragging then return end
+        handle.dragging = nil
+        bar:StopMovingOrSizing()
+        ns.PinTop(bar, ns.db.bar, true)
+    end
     handle:SetScript("OnDragStart", function()
         if ns.db.bar.locked or InCombatLockdown() then return end
+        handle.dragging = true
         bar:StartMoving()
     end)
     handle:SetScript("OnDragStop", function()
-        bar:StopMovingOrSizing()
-        ns.PinTop(bar, ns.db.bar, true)
+        -- en combat : deja fini a l entree en combat (sinon a la sortie)
+        if InCombatLockdown() then return end
+        stopDrag()
     end)
+    handle:RegisterEvent("PLAYER_REGEN_DISABLED")
+    handle:RegisterEvent("PLAYER_REGEN_ENABLED")
+    handle:SetScript("OnEvent", stopDrag)
     handle:SetScript("OnClick", function() ns.ToggleWindow() end)
     handle:SetScript("OnEnter", function(self)
         local t = tipAnchor(self)

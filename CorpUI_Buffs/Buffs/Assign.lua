@@ -52,7 +52,10 @@ ns.SetBackdrop = setBackdrop
 
 local C = ns.COLORS
 
-local function makeCell(parent)
+-- tipFn : infobulle de la case. Survol et depart sont poses ici en un seul
+-- SetScript chacun : un SetScript pose apres effacerait des crochets
+-- HookScript (le lisere blanc de survol ne s affichait jamais)
+local function makeCell(parent, tipFn)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(CELL, CELL)
     setBackdrop(b, 0.85)
@@ -67,8 +70,6 @@ local function makeCell(parent)
     b.hl = b:CreateTexture(nil, "HIGHLIGHT")
     b.hl:SetAllPoints(b.icon)
     ns.UI.Gradient(b.hl, "VERTICAL", C.violet[1], C.violet[2], C.violet[3], 0.1, C.violet[1], C.violet[2], C.violet[3], 0.4)
-    b:HookScript("OnEnter", function(self) self:SetBackdropBorderColor(1, 1, 1, 1) end)
-    b:HookScript("OnLeave", function(self) self:Mark(self.on) end)
     -- case remplie : liseré d or, sinon liseré du theme et "+"
     function b.Mark(self, on)
         self.on = on
@@ -78,7 +79,15 @@ local function makeCell(parent)
     end
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:EnableMouseWheel(true)
-    b:SetScript("OnLeave", hideTip)
+    -- survol : lisere blanc ; depart : lisere de l etat (Mark)
+    b:SetScript("OnEnter", function(self)
+        self:SetBackdropBorderColor(1, 1, 1, 1)
+        tipFn(self)
+    end)
+    b:SetScript("OnLeave", function(self)
+        hideTip()
+        self:Mark(self.on)
+    end)
     return b
 end
 
@@ -245,19 +254,17 @@ local function createPalRow(i)
     row.reag:SetPoint("LEFT", row, "LEFT", NAME_W + #ns.PROVIDERS.PALADIN.buffs * SKILL_SZ + 2, 0)
 
     local x = NAME_W + SKILL_W
-    row.aura = makeCell(row)
+    row.aura = makeCell(row, auraTooltip)
     row.aura:SetPoint("LEFT", row, "LEFT", x, 0)
     wireInput(row.aura, onAuraInput)
-    row.aura:SetScript("OnEnter", auraTooltip)
     x = x + CELL + CELL_GAP
 
     row.cells = {}
     for j, class in ipairs(ns.CLASSES) do
-        local c = makeCell(row)
+        local c = makeCell(row, blessingTooltip)
         c:SetPoint("LEFT", row, "LEFT", x + (j - 1) * (CELL + CELL_GAP), 0)
         c.class = class
         wireInput(c, onBlessingInput)
-        c:SetScript("OnEnter", blessingTooltip)
         row.cells[class] = c
     end
     return row
@@ -345,11 +352,10 @@ local function createGrpRow(i)
     row.cells = {}
     local x = NAME_W + BUFF_W
     for g = 1, ns.MAX_GROUPS do
-        local c = makeCell(row)
+        local c = makeCell(row, groupTooltip)
         c:SetPoint("LEFT", row, "LEFT", x + (g - 1) * (CELL + CELL_GAP), 0)
         c.group = g
         c:SetScript("OnClick", onGroupClick)
-        c:SetScript("OnEnter", groupTooltip)
         c:EnableMouseWheel(false)
         row.cells[g] = c
     end
