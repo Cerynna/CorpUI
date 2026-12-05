@@ -734,3 +734,17 @@ ns.AddStrings({
     zhTW = { BARS_OPT_PRESS = "在按鈕上顯示按鍵按下" },
     koKR = { BARS_OPT_PRESS = "버튼에 키 누름 표시" },
 })
+
+-- Bouton en rouge hors de portee (Barres.lua, 05/12)
+ns.AddStrings({
+    enUS = { BARS_OPT_RANGE = "Tint the button red when out of range" },
+    frFR = { BARS_OPT_RANGE = "Bouton en rouge hors de portée" },
+    deDE = { BARS_OPT_RANGE = "Knopf außer Reichweite rot färben" },
+    esES = { BARS_OPT_RANGE = "Botón en rojo fuera de alcance" },
+    ptBR = { BARS_OPT_RANGE = "Botão em vermelho fora de alcance" },
+    itIT = { BARS_OPT_RANGE = "Pulsante rosso fuori portata" },
+    ruRU = { BARS_OPT_RANGE = "Красная кнопка вне радиуса действия" },
+    zhCN = { BARS_OPT_RANGE = "超出范围时按钮变红" },
+    zhTW = { BARS_OPT_RANGE = "超出範圍時按鈕變紅" },
+    koKR = { BARS_OPT_RANGE = "사거리 밖이면 버튼을 빨간색으로" },
+})

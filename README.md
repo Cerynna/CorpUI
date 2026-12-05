@@ -35,9 +35,9 @@ CorpUI remplace l'interface du jeu par un ensemble de modules cohérents, du cad
 
 | Module | Ce qu'il fait | Commande |
 | --- | --- | --- |
-| **Cadres d'unité** | Joueur, cible, cible de la cible, focalisation, familier, boss, arène ; barres de sort, auras, ressources, totems actifs du chaman, minuteur de coups blancs, icône de raid réglable, emblème JcJ (avec le compte à rebours quand il se coupe). Un seul éditeur pour tous les cadres. | `/corp cadres` |
+| **Cadres d'unité** | Joueur, cible, cible de la cible, focalisation, cible de la focalisation, familier, boss, arène ; barres de sort, auras, ressources, totems actifs du chaman, minuteur de coups blancs, icône de raid réglable, emblème JcJ (avec le compte à rebours quand il se coupe). Un seul éditeur pour tous les cadres. | `/corp cadres` |
 | **Groupe et raid** | Cadres de groupe et de raid à nous : débuffs, dissipation, soins entrants, tes soins sur la durée (HoT, boucliers) avec leur temps restant, sorts suivis au choix (un sort précis par icône, placée au pixel : un HoT, le buff de tes soins, l'Âme affaiblie…), aggro, icône de raid, réglages pour les soigneurs. | `/corp groupe` |
-| **Barres d'action** | Neuf barres, barre du familier, barre des totems, bouton de sortie de véhicule ; taille, espacement, fond, visibilité par condition, fondu au survol ou hors combat, raccourcis rapides façon ElvUI ; le bouton s'allume quand tu appuies sur sa touche. | `/corp barres` |
+| **Barres d'action** | Neuf barres, barre du familier, barre des totems, bouton de sortie de véhicule ; taille, espacement, fond, visibilité par condition, fondu au survol ou hors combat, raccourcis rapides façon ElvUI ; le bouton s'allume quand tu appuies sur sa touche et passe en rouge hors de portée (option). | `/corp barres` |
 | **Menus** | Barre des postures et formes, micro-menu et barre des sacs, réglables comme les barres d'action. | `/corp menus` |
 | **Barres de sort** | Barres d'incantation du joueur, de la cible et de la focalisation ; sort non interruptible, interruption prête. | `/corp incantations` |
 | **Auras** | Buffs et débuffs du joueur et de la cible, filtres par listes. | `/corp auras` |
@@ -157,7 +157,7 @@ Depuis le dépôt, dans Git Bash : `.github/scripts/release.sh 1.2.0`. Le script
 - **Polices** : [Saira](https://github.com/Omnibus-Type/Saira) et [Archivo Black](https://github.com/Omnibus-Type/ArchivoBlack) (Omnibus-Type), [Roboto](https://fonts.google.com/specimen/Roboto) (Google), toutes sous licence SIL Open Font License 1.1 (fichiers `OFL.txt` dans `Media`).
 - **Sons** : Kenney et Robin Lamb (CC0), Joe Lamb et dobroide (CC BY 3.0), AntumDeluge (CC0). Détail dans [`Media/Sons/CREDITS.txt`](Media/Sons/CREDITS.txt).
 - **Images** des mini-jeux et icônes : générées pour CorpUI avec Nano Banana Pro. Détail dans [`Media/Jeux/CREDITS.txt`](Media/Jeux/CREDITS.txt) et [`Media/Podometre/CREDITS.txt`](Media/Podometre/CREDITS.txt).
-- **Inspirations** : ElvUI, Details!, TradeSkillMaster, Method Raid Tools, Skillet, NaowhForever, ForeverLootSparkles et NodeSight, pour les idées ; le code de CorpUI est écrit pour lui.
+- **Inspirations** : ElvUI, Details!, TradeSkillMaster, Method Raid Tools, Skillet, NaowhForever, ForeverLootSparkles, NodeSight et tullaRange, pour les idées ; le code de CorpUI est écrit pour lui.
 
 ---
 

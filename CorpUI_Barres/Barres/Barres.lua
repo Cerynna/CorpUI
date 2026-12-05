@@ -24,6 +24,12 @@
     Appui des touches : le bouton s allume tant que sa touche est tenue
     (option, active par defaut ; boutons des postures compris).
 
+    Hors de portee (05/12, idee de tullaRange, ecrite pour CorpUI) : le
+    raccourci passe en rouge, et toute l icone aussi (option, active par
+    defaut). Ordre des teintes : hors de portee, puis manque de mana (bleu),
+    puis inutilisable (gris). La ligne de vue n est connue du jeu qu a
+    l incantation : aucune fonction ne la donne avant.
+
     Reglages par barre : nombre de boutons, boutons par ligne, taille,
     espacement, fond (et sa marge), opacite, visible au survol seulement,
     raccourcis / noms de macro / charges affiches ou non.
@@ -176,6 +182,15 @@ end
 
 local setRangeColor   -- plus bas : couleur du raccourci selon la portee
 
+-- teinte de l icone : hors de portee (rouge, si l option est cochee), sinon
+-- manque de mana (bleu), inutilisable (gris) ou normale. b.useState vient
+-- de l utilisabilite, b.outOfRange de la portee (relue 5 fois par seconde)
+local TINT = { range = { 0.9, 0.22, 0.2 }, mana = { 0.4, 0.4, 1 }, no = { 0.4, 0.4, 0.4 }, ok = { 1, 1, 1 } }
+local function paintIcon(b)
+    local c = (b.outOfRange and db and db.rangeTint) and TINT.range or TINT[b.useState or "ok"] or TINT.ok
+    b.icon:SetVertexColor(c[1], c[2], c[3])
+end
+
 -- Bouton du familier : icone, etat actif, auto-incantation, recharge
 local function updatePet(b)
     local i = b.petIndex
@@ -212,7 +227,8 @@ local function updatePet(b)
     end
     local okU, usable = pcall(GetPetActionSlotUsable, i)
     if okU and not issecret(usable) then
-        if usable then b.icon:SetVertexColor(1, 1, 1) else b.icon:SetVertexColor(0.4, 0.4, 0.4) end
+        b.useState = usable and "ok" or "no"
+        paintIcon(b)
     end
 end
 
@@ -226,9 +242,8 @@ end
 local function updateUsable(b, action)
     local okU, usable, noMana = pcall(IsUsableAction, action)
     if okU and not issecret(usable) and not issecret(noMana) then
-        if usable then b.icon:SetVertexColor(1, 1, 1)
-        elseif noMana then b.icon:SetVertexColor(0.4, 0.4, 1)
-        else b.icon:SetVertexColor(0.4, 0.4, 0.4) end
+        b.useState = usable and "ok" or noMana and "mana" or "no"
+        paintIcon(b)
     end
 end
 
@@ -288,11 +303,13 @@ local function updatePart(b, cd, use, st)
     if st then updateState(b, action) end
 end
 
--- couleur du raccourci selon la portee : posee seulement si elle change
+-- couleur du raccourci (et de l icone, option) selon la portee : posee
+-- seulement si elle change
 function setRangeColor(b, out)
     if b.outOfRange == out then return end
     b.outOfRange = out
     if out then b.hotkey:SetTextColor(1, 0.2, 0.2) else b.hotkey:SetTextColor(0.9, 0.9, 0.9) end
+    paintIcon(b)
 end
 
 local function updateRange(b)
@@ -949,6 +966,10 @@ local function buildWindow()
     form:Check(L.BARS_OPT_BINDINGS, function() return db.bindings end, function(v) db.bindings = v end)
     form:Check(L.BARS_OPT_LOCK, function() return db.lockButtons end, function(v) db.lockButtons = v end)
     form:Check(L.BARS_OPT_PRESS, function() return db.pressFx end, function(v) db.pressFx = v end)
+    form:Check(L.BARS_OPT_RANGE, function() return db.rangeTint end, function(v)
+        db.rangeTint = v
+        for _, b in ipairs(allButtons) do if b.hasTex or b.isPet then paintIcon(b) end end
+    end)
     form:Check(L.BARS_OPT_BLIZZ, function() return db.hideBlizzard end, function(v) db.hideBlizzard = v end)
     form:Columns(2)
     form:Number(L.FRAMES_SCALE, function() return db.scale end, function(v) db.scale = v end, 0.6, 1.6, 0.1)
@@ -1176,6 +1197,8 @@ ev:SetScript("OnEvent", function(_, event, arg)
         if db.lockButtons == nil then db.lockButtons = true end
         -- appui des touches montre sur les boutons (ajoute le 08/11)
         if db.pressFx == nil then db.pressFx = true end
+        -- icone rouge hors de portee (ajoute le 05/12)
+        if db.rangeTint == nil then db.rangeTint = true end
         -- l interface de Blizzard qu on remplace est masquee par defaut (une fois)
         if not db.blizzDefault2 then
             db.hideBlizzard = true
