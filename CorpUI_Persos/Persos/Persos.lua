@@ -424,6 +424,11 @@ end
 local function forget(c)
     if not c or c.me then return end
     db[c.key] = nil
+    -- son or quitte aussi l historique de la compta (CorpUIDB.auction.gold,
+    -- tenu par CorpUI_HV s il a servi) : sinon le graphique le compte encore
+    local root = ns.InitRoot()
+    local hist = type(root) == "table" and type(root.auction) == "table" and root.auction.gold
+    if type(hist) == "table" then hist[c.key] = nil end
     expanded[c.key] = nil
     confirmKey = nil
     ns.Say(string.format(L.ALTS_DELETED, c.t.name or c.key))
@@ -961,7 +966,8 @@ local events = {}
 
 -- reparation (une fois) : l or des persos etait remis a 0 a chaque
 -- deconnexion ; celui des persos a 0 reprend la derniere valeur non nulle
--- de l historique d or de la compta (CorpUIDB.auction.gold, lecture seule)
+-- de l historique d or de la compta (CorpUIDB.auction.gold, lu ici ; seul
+-- forget y ecrit, pour retirer le perso oublie)
 local function repairMoney(root)
     if root.altsMoneyFix then return end
     root.altsMoneyFix = true
