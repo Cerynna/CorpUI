@@ -3472,17 +3472,20 @@ local function buildGeneral()
     -- bouton securise : ancre sur le panneau, jamais sur un texte
     local reload = ns.UI.ReloadButton(general, L.GEN_RELOAD, 160)
     reload:SetPoint("TOPLEFT", general, "TOPLEFT", 8, form.y)
-    -- assistant d installation (Installation/Assistant.lua)
-    local wizard = ns.UI.Button(general, L.GEN_WIZARD, 120, function() if ns.OpenInstall then ns.OpenInstall() end end)
-    wizard:SetPoint("LEFT", reload, "RIGHT", 6, 0)
     form:Gap(32)
+
+    -- interface : bouton de la minicarte, deverrouillage, assistant
+    form:Header(L.GEN_UI_HEAD)
     -- une case par ligne : le libelle "deverrouiller" est long
     form:Check(L.GEN_MINIMAP, function() return not ns.root.minimap.hide end, function(v)
         ns.root.minimap.hide = not v
         ns.Changed()
     end)
     general.unlock = form:Check(L.GEN_UNLOCK, function() return ns.moversShown end, function(v) ns.SetMoversShown(v) end)
-    form:Gap(6)
+    -- assistant d installation (Installation/Assistant.lua)
+    local wizard = ns.UI.Button(general, L.GEN_WIZARD, 120, function() if ns.OpenInstall then ns.OpenInstall() end end)
+    wizard:SetPoint("TOPLEFT", general, "TOPLEFT", 8, form.y - 2)
+    form:Gap(32)
 
     -- echelle de toute l interface (celle du jeu comprise)
     form:Header(L.GEN_SCALE)
