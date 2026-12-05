@@ -710,7 +710,7 @@ combatAsIcon = function()
     return ok and docked and true or false
 end
 
--- range les cases visibles de droite a gauche, dans le bandeau des onglets
+-- range les cases visibles de haut en bas, dans la colonne a gauche du chat
 local function layoutButtons()
     if not buttonBar then return end
     local host = DEFAULT_CHAT_FRAME and hostOf(DEFAULT_CHAT_FRAME)
