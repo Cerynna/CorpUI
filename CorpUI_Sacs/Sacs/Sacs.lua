@@ -725,6 +725,17 @@ local function createItemButton(parent, bag, slot, secure, name, size)
             -- depuis la boite aux lettres par UseContainerItem de l addon
             -- etait bloque, "desactiver ou ignorer"). Hors PNJ : utiliser.
             if button == "RightButton" then
+                -- case vide : aucune action. L action "item" du jeu appelait
+                -- C_Item.IsEquippableItem(nil) (erreur dans SecureTemplates,
+                -- 3 fois dans le journal). Remise a "item" avant le combat.
+                if not ns.BagItem(self.bag, self.slot) then
+                    self:SetAttribute("type2", "")
+                    self:SetAttribute("clickbutton2", nil)
+                    self.viaBlizzard, self.secureUse = false, false
+                    self.emptyOff = true
+                    return
+                end
+                self.emptyOff = nil
                 local npc = atNPC()
                 -- objet verrouille chez le marchand ou a l HV : aucune action
                 if npc and selling() and slotLocked(self) then
@@ -1489,6 +1500,15 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- encore permis ici : le verrouillage commence juste apres
         for f in pairs(dragging) do stopDrag(f) end
+        -- cases vides coupees au clic droit : "utiliser" remis, au cas ou un
+        -- objet y arrive pendant le combat (PreClick n y peut plus rien)
+        local use = atNPC() and "" or "item"
+        for _, b in pairs(buttons) do
+            if b.emptyOff then
+                b.emptyOff = nil
+                b:SetAttribute("type2", use)
+            end
+        end
     elseif event == "PLAYER_REGEN_ENABLED" then
         for f in pairs(dragging) do stopDrag(f) end
         if layoutPending then apply() layout() end
