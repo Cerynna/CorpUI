@@ -15,6 +15,9 @@
       clic gauche       : prendre / poser ; Maj + clic : lien
       rangee des sacs   : clic = afficher / masquer ce sac dans la vue,
                           glisser = prendre le sac, deposer = poser un sac
+      ensembles         : avec l option des sacs, un bloc par ensemble
+                          d equipement sous la grille ; clic sur son titre
+                          = le cacher / le montrer (a part des sacs)
       Acheter           : bouton du modele de Blizzard pour les addons
                           (BankPanelPurchaseButtonScriptTemplate) : la
                           confirmation et l achat sont faits par Blizzard
@@ -47,6 +50,11 @@ local sections = {}
 local bankOpen = false
 local hoverTab              -- conteneur survole dans la rangee des sacs
 local pending = false
+-- ensembles d equipement a part (option des sacs, db.separateSets) :
+-- titres des blocs, et cases des blocs caches (pleines, comptees dans le
+-- total des places)
+local setHeads = {}
+local hiddenSlots = 0
 
 local function charType() return Enum and Enum.BankType and Enum.BankType.Character end
 
@@ -229,7 +237,7 @@ local function updateAll()
             if hoverTab and b.bag ~= hoverTab then b.icon:SetAlpha(0.2) end
         end
     end
-    freeText:SetText(string.format(L.BAGS_FREE, free, total))
+    freeText:SetText(string.format(L.BAGS_FREE, free, total + hiddenSlots))
     moneyText:SetText(ns.FormatMoney(GetMoney()))
     for _, s in ipairs(bagSlots) do
         if s:IsShown() then refreshBagSlot(s) end
@@ -332,7 +340,16 @@ end
 -- Disposition (boutons non securises : possible en combat)
 ---------------------------------------------------------------------------
 
-local function layout()
+local layout
+-- clic sur le titre d un ensemble : cache ou montre ses objets dans la
+-- banque (db.bankSetsHidden[cle], a part de celui des sacs). Boutons non
+-- securises : permis aussi en combat.
+local function toggleSet(key)
+    db.bankSetsHidden[key] = (not db.bankSetsHidden[key]) or nil
+    layout()
+end
+
+function layout()   -- local declaree juste au-dessus (clic des ensembles)
     if not frame or not frame:IsShown() then return end
     local PAD = S.PAD
     local size = db.bankSameSize and db.size or db.bankSize
@@ -392,27 +409,52 @@ local function layout()
         if not db.bankHidden[t.index] and ns.BagSlots(t.id) > 0 then shown[#shown + 1] = t end
     end
     if #shown > 0 and nBag > 0 then header(gstr("BANK", L.BANK_TITLE or "Bank")) end
-    local n = 0
+    local bags, slots = {}, {}
     for _, t in ipairs(shown) do
         for slot = 1, ns.BagSlots(t.id) do
-            local key = t.id .. ":" .. slot
-            local b = buttons[key]
-            if not b then
-                b = S.CreateItemButton(frame, t.id, slot, false, "CorpUIBank" .. t.id .. "Slot" .. slot, size)
-                b.isBank = true
-                b.tipAnchor = "ANCHOR_RIGHT"
-                buttons[key] = b
-            end
-            used[key] = true
-            local col, row = n % cols, math.floor(n / cols)
-            b:SetSize(size, size)
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + col * step, -(y + row * step))
-            b:Show()
-            n = n + 1
+            bags[#bags + 1], slots[#slots + 1] = t.id, slot
         end
     end
+    -- objets des ensembles d equipement (option des sacs) : un bloc par
+    -- ensemble apres la grille, comme dans les sacs
+    local main, blocks = S.SplitSets(bags, slots, db.separateSets)
+    local n = 0
+    local function place(bag, slot)
+        local key = bag .. ":" .. slot
+        local b = buttons[key]
+        if not b then
+            b = S.CreateItemButton(frame, bag, slot, false, "CorpUIBank" .. bag .. "Slot" .. slot, size)
+            b.isBank = true
+            b.tipAnchor = "ANCHOR_RIGHT"
+            buttons[key] = b
+        end
+        used[key] = true
+        local col, row = n % cols, math.floor(n / cols)
+        b:SetSize(size, size)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + col * step, -(y + row * step))
+        b:Show()
+        n = n + 1
+    end
+    for _, i in ipairs(main) do place(bags[i], slots[i]) end
     y = y + math.max(1, math.ceil(n / cols)) * step
+    hiddenSlots = 0
+    local nHead = 0
+    for _, blk in ipairs(blocks) do
+        nHead = nHead + 1
+        local h = S.SetHead(frame, setHeads, nHead, toggleSet)
+        local hidden = db.bankSetsHidden[blk.key] and true or false
+        S.FillSetHead(h, frame, blk, hidden, y)
+        y = y + S.SECTION
+        if hidden then
+            hiddenSlots = hiddenSlots + #blk.list
+        else
+            n = 0
+            for _, i in ipairs(blk.list) do place(bags[i], slots[i]) end
+            y = y + math.ceil(n / cols) * step
+        end
+    end
+    for i = nHead + 1, #setHeads do setHeads[i]:Hide() end
 
     for i = nsec + 1, #sections do
         sections[i].title:Hide()
@@ -609,6 +651,8 @@ ev:SetScript("OnEvent", function(_, event)
         db.bankColumns = db.bankColumns or 14
         db.bankSize = db.bankSize or 36
         if type(db.bankHidden) ~= "table" then db.bankHidden = {} end
+        -- ensembles caches dans la banque (clic sur leur titre) : nom -> true
+        if type(db.bankSetsHidden) ~= "table" then db.bankSetsHidden = {} end
         db.bankPos = db.bankPos or { point = "TOPLEFT", x = 20, y = -110 }
         return
     end

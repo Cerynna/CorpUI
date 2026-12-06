@@ -991,18 +991,50 @@ end
 
 local function sectionAt(i) return sectionOf(frame, sections, i) end
 
--- Titres des blocs d ensembles d equipement (option "a part") : comme un
--- titre de bloc, avec un chevron et l icone de l ensemble, et cliquables :
--- un clic cache ou montre les objets de l ensemble (db.setsHidden[cle],
--- garde d une session a l autre). Boutons simples ancres au sac, hors
--- combat seulement (la disposition bouge des boutons securises).
-local layout
-local setHeads = {}
-local function setHeadAt(i)
-    local h = setHeads[i]
+-- Ensembles d equipement a part (option db.separateSets, sacs et banque) :
+-- objets d un ensemble sortis du bloc principal, un bloc par ensemble,
+-- dans l ordre du gestionnaire du jeu (objet de plusieurs ensembles :
+-- celui que le jeu cite en premier). bags[i], slots[i] : les cases ;
+-- renvoie les indices du bloc principal et les blocs { key, set, list }.
+local function splitSets(bags, slots, on)
+    local main, blocks = {}, {}
+    if not on then
+        for i = 1, #bags do main[i] = i end
+        return main, blocks
+    end
+    local byKey = {}
+    for i = 1, #bags do
+        local s = equipSetOf(bags[i], slots[i])
+        if s then
+            local key = s.name or "?"
+            local blk = byKey[key]
+            if not blk then
+                blk = { key = key, set = s, list = {} }
+                byKey[key] = blk
+                blocks[#blocks + 1] = blk
+            end
+            blk.list[#blk.list + 1] = i
+        else
+            main[#main + 1] = i
+        end
+    end
+    table.sort(blocks, function(a, b)
+        if a.set.order ~= b.set.order then return a.set.order < b.set.order end
+        return a.key < b.key
+    end)
+    return main, blocks
+end
+
+-- Titres des blocs d ensembles : comme un titre de bloc, avec un chevron
+-- (vers le bas : ouvert, vers la droite : cache) et l icone de l ensemble,
+-- et cliquables : onToggle(cle) cache ou montre ses objets (garde d une
+-- session a l autre). Boutons simples ancres a la fenetre ; list : la
+-- reserve de titres de cette fenetre.
+local function setHeadOf(parent, list, i, onToggle)
+    local h = list[i]
     if h then return h end
     local C = ns.COLORS
-    h = CreateFrame("Button", nil, frame)
+    h = CreateFrame("Button", nil, parent)
     h:SetHeight(SECTION - 4)
     h:RegisterForClicks("LeftButtonUp")
     h.chev = ns.UI.Chevron(h, 10, "DOWN")
@@ -1021,10 +1053,7 @@ local function setHeadAt(i)
     h.line:SetPoint("RIGHT", h, "RIGHT", 0, 0)
     ns.UI.Gradient(h.line, "HORIZONTAL", C.gold[1], C.gold[2], C.gold[3], 0.7, C.gold[1], C.gold[2], C.gold[3], 0)
     h:SetScript("OnClick", function(self)
-        if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
-        if not self.key then return end
-        db.setsHidden[self.key] = (not db.setsHidden[self.key]) or nil
-        layout()
+        if self.key then onToggle(self.key) end
     end)
     h:SetScript("OnEnter", function(self)
         self.title:SetTextColor(1, 1, 1)
@@ -1036,9 +1065,33 @@ local function setHeadAt(i)
         self.title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
         ns.HideTooltip()
     end)
-    setHeads[i] = h
+    list[i] = h
     return h
 end
+
+-- titre d un bloc d ensemble pose en haut de la ligne y : chevron, icone,
+-- « Nom (N) » (rien d autre quand il est cache : le chevron le dit)
+local function fillSetHead(h, parent, blk, hidden, y)
+    h.key, h.hidden = blk.key, hidden
+    h.icon:SetTexture(blk.set.icon)
+    h.chev:SetDir(hidden and "RIGHT" or "DOWN")
+    h.title:SetText(string.format(L.BAGS_SET_HEAD, blk.set.name or L.BAGS_SETS_OTHER, #blk.list))
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -(y + 1))
+    h:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -(y + 1))
+    h:Show()
+end
+
+-- sacs : titres et clic (cache ou montre, hors combat : la disposition
+-- bouge des boutons securises)
+local layout
+local setHeads = {}
+local function toggleBagSet(key)
+    if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
+    db.setsHidden[key] = (not db.setsHidden[key]) or nil
+    layout()
+end
+local function setHeadAt(i) return setHeadOf(frame, setHeads, i, toggleBagSet) end
 
 -- Charte des fenetres CorpUI : ombre, bandeau degrade de l accent avec un
 -- filet d or, logo et titre en or (police des titres). Textures seulement :
@@ -1218,34 +1271,9 @@ function layout()   -- local declaree plus haut (titres des ensembles)
             end
         end
     end
-    -- objets des ensembles d equipement (option) : sortis du bloc principal,
-    -- un bloc par ensemble apres lui, dans l ordre du gestionnaire du jeu
-    -- (objet de plusieurs ensembles : celui que le jeu cite en premier)
-    local main, setBlocks = {}, {}
-    if db.separateSets then
-        local byKey = {}
-        for i = 1, #bags do
-            local s = equipSetOf(bags[i], slots[i])
-            if s then
-                local key = s.name or "?"
-                local blk = byKey[key]
-                if not blk then
-                    blk = { key = key, set = s, list = {} }
-                    byKey[key] = blk
-                    setBlocks[#setBlocks + 1] = blk
-                end
-                blk.list[#blk.list + 1] = i
-            else
-                main[#main + 1] = i
-            end
-        end
-        table.sort(setBlocks, function(a, b)
-            if a.set.order ~= b.set.order then return a.set.order < b.set.order end
-            return a.key < b.key
-        end)
-    else
-        for i = 1, #bags do main[i] = i end
-    end
+    -- objets des ensembles d equipement (option) : un bloc par ensemble,
+    -- apres le bloc principal
+    local main, setBlocks = splitSets(bags, slots, db.separateSets)
     if db.groupByType then
         -- un bloc par type, dans l ordre des sacs a l interieur de chaque bloc
         local groups = {}
@@ -1279,15 +1307,7 @@ function layout()   -- local declaree plus haut (titres des ensembles)
         nHead = nHead + 1
         local h = setHeadAt(nHead)
         local hidden = db.setsHidden[blk.key] and true or false
-        h.key, h.hidden = blk.key, hidden
-        h.icon:SetTexture(blk.set.icon)
-        h.chev:SetDir(hidden and "RIGHT" or "DOWN")
-        h.title:SetText(string.format(hidden and L.BAGS_SET_HEAD_HIDDEN or L.BAGS_SET_HEAD,
-            blk.set.name or L.BAGS_SETS_OTHER, #blk.list))
-        h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(y + 1))
-        h:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -(y + 1))
-        h:Show()
+        fillSetHead(h, frame, blk, hidden, y)
         y = y + SECTION
         if hidden then
             hiddenSlots = hiddenSlots + #blk.list
@@ -1604,6 +1624,7 @@ local function buildWindow()
     form:Check(L.BAGS_OPT_SETS, function() return db.separateSets end, function(v)
         db.separateSets = v
         if frame:IsShown() then layout() end
+        if ns.BankLayout then ns.BankLayout() end
     end)
     form:EndColumns()
     form:Note(L.BAGS_SETS_NOTE)
@@ -1696,7 +1717,11 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         -- et blocs des ensembles refaits (option a part)
         equipSets = nil
         if db.separateSets and frame and frame:IsShown() then layout() else updateAll() end
-        if ns.BankRefresh then ns.BankRefresh() end
+        if db.separateSets and ns.BankLayout then
+            ns.BankLayout()
+        elseif ns.BankRefresh then
+            ns.BankRefresh()
+        end
     elseif event == "BAG_UPDATE_COOLDOWN" then
         updateCooldowns()
     elseif event == "PLAYER_MONEY" then
@@ -1775,6 +1800,10 @@ ns.BagsShared = {
     CreateItemButton = createItemButton,
     UpdateButton = updateButton,
     Section = sectionOf,
+    -- ensembles d equipement a part (banque)
+    SplitSets = splitSets,
+    SetHead = setHeadOf,
+    FillSetHead = fillSetHead,
     DressWindow = dressWindow,
     -- glisser de la fenetre, fini avant le combat (boutons securises)
     Draggable = makeDraggable,
