@@ -488,7 +488,8 @@ local function build()
     frame:SetSize(400, 300)
     ns.ApplyPos(frame, db.bankPos)
     frame:SetClampedToScreen(true)
-    -- comme les sacs : pas de glisser en combat, fini a l entree en combat
+    -- glisser : en combat aussi tant que rien de protege n y est (cases
+    -- de banque simples, sans action securisee)
     S.Draggable(frame, function() return db.bankPos end)
     frame:Hide()
     S.DressWindow(frame, gstr("BANK", L.BANK_TITLE), HEAD)

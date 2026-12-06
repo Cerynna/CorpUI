@@ -308,9 +308,6 @@ local function category(bag, slot)
 end
 
 local newCount = 0
--- cases des blocs d ensembles caches (layout) : pleines, comptees dans le
--- total des places
-local hiddenSlots = 0
 
 -- texte de la recherche (partage par les sacs et la banque), en minuscules
 local function currentQuery()
@@ -414,6 +411,7 @@ local function updateAll()
     newCount = 0
     for i = #newList, 1, -1 do newList[i] = nil end
     local query = currentQuery()
+    -- (une case d un bloc cache reste affichee, dans un bloc cache : comptee)
     for _, b in pairs(buttons) do
         if b:IsShown() then
             if updateButton(b, query) then
@@ -427,7 +425,7 @@ local function updateAll()
             end
         end
     end
-    freeText:SetText(string.format(L.BAGS_FREE, free, total + hiddenSlots))
+    freeText:SetText(string.format(L.BAGS_FREE, free, total))
     moneyText:SetText(ns.FormatMoney(GetMoney()))
 end
 
@@ -967,11 +965,9 @@ end
 ---------------------------------------------------------------------------
 
 local SECTION = 22        -- hauteur d un titre de bloc
--- titres de blocs (composants, types d objets) : simples textes ancres au
--- sac, jamais aux boutons securises
-local sections = {}
 
--- titre de bloc n i d une fenetre (cree a la demande dans list)
+-- titre de bloc n i d une fenetre (cree a la demande dans list) : simple
+-- texte ancre a parent, jamais a un bouton securise
 local function sectionOf(parent, list, i)
     local s = list[i]
     if s then return s end
@@ -989,7 +985,96 @@ local function sectionOf(parent, list, i)
     return s
 end
 
-local function sectionAt(i) return sectionOf(frame, sections, i) end
+-- Sacs : blocs empiles, cachables en combat (06/12). Chaque bloc est un
+-- cadre protege (SecureFrameTemplate) enfant du sac, ancre a gauche et a
+-- droite a sa hauteur ; ses cases et ses titres sont ancres a lui. La pile
+-- (layout, hors combat) est confiee au code securise du sac : ordre des
+-- blocs, hauteur de chacun ouvert ou ferme, cle d etat des blocs a cacher
+-- (rangee des sacs, ensembles, trousseau). Un bouton securise bascule la
+-- cle et RELAYOUT, qui ne bouge que les blocs et la hauteur du sac, refait
+-- la pile, en combat compris. Meme calcul que placeChain (hors combat).
+local boxes = {}          -- nom -> cadre du bloc ("slots", "main", "set1"...)
+local function boxOf(name)
+    local b = boxes[name]
+    if b then return b end
+    b = CreateFrame("Frame", nil, frame, "SecureFrameTemplate")
+    b.sections = {}
+    b:SetHeight(1)
+    boxes[name] = b
+    return b
+end
+
+local RELAYOUT = [[
+    local y = self:GetAttribute("cui-y0") or 0
+    for i = 1, self:GetAttribute("cui-n") or 0 do
+        local f = self:GetFrameRef("cui-e" .. i)
+        if f then
+            local k = self:GetAttribute("cui-k" .. i)
+            local on = (not k) or self:GetAttribute(k)
+            local x = self:GetAttribute("cui-x" .. i) or 0
+            local top = y + (self:GetAttribute("cui-d" .. i) or 0)
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", self, "TOPLEFT", x, -top)
+            f:SetPoint("TOPRIGHT", self, "TOPRIGHT", -x, -top)
+            if on then
+                f:Show()
+                y = y + (self:GetAttribute("cui-h" .. i) or 0)
+            else
+                f:Hide()
+                y = y + (self:GetAttribute("cui-o" .. i) or 0)
+            end
+        end
+    end
+    self:SetHeight(y + (self:GetAttribute("cui-foot") or 0))
+]]
+
+-- clic sur un bouton de bascule (titre d ensemble, rangee des sacs,
+-- trousseau) : sa cle d etat inversee sur le sac, puis la pile refaite
+local TOGGLE = [[
+    local bags = self:GetFrameRef("bags")
+    local k = self:GetAttribute("cui-key")
+    if not (bags and k) then return end
+    bags:SetAttribute(k, not bags:GetAttribute(k))
+    bags:RunAttribute("_cuirelayout")
+]]
+
+-- bouton de bascule securise : TOGGLE sur la cle key, puis (PostClick,
+-- insecure) onDone(self) garde l etat et le reste de l affichage
+local function secureToggle(b, key, onDone)
+    b:SetAttribute("cui-key", key)
+    SecureHandlerSetFrameRef(b, "bags", frame)
+    b:SetAttribute("_onclick", TOGGLE)
+    b:SetScript("PostClick", function(self) onDone(self) end)
+end
+
+-- pile placee hors combat (meme calcul que RELAYOUT) et confiee au code
+-- securise du sac. chain[i] = { f, h (ouvert), o (ferme), k (cle), x, d } ;
+-- states : cle -> ouvert. Renvoie la hauteur du sac.
+local function placeChain(chain, states, y0, foot)
+    local y = y0
+    for _, e in ipairs(chain) do
+        local on = (not e.k) or states[e.k]
+        local top = y + e.d
+        e.f:ClearAllPoints()
+        e.f:SetPoint("TOPLEFT", frame, "TOPLEFT", e.x, -top)
+        e.f:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -e.x, -top)
+        e.f:SetShown(on and true or false)
+        y = y + (on and e.h or e.o)
+    end
+    frame:SetAttribute("cui-y0", y0)
+    frame:SetAttribute("cui-n", #chain)
+    frame:SetAttribute("cui-foot", foot)
+    for i, e in ipairs(chain) do
+        SecureHandlerSetFrameRef(frame, "cui-e" .. i, e.f)
+        frame:SetAttribute("cui-k" .. i, e.k)
+        frame:SetAttribute("cui-h" .. i, e.h)
+        frame:SetAttribute("cui-o" .. i, e.o)
+        frame:SetAttribute("cui-x" .. i, e.x)
+        frame:SetAttribute("cui-d" .. i, e.d)
+    end
+    for k, v in pairs(states) do frame:SetAttribute(k, v and true or false) end
+    return y + foot
+end
 
 -- Ensembles d equipement a part (option db.separateSets, sacs et banque) :
 -- objets d un ensemble sortis du bloc principal, un bloc par ensemble,
@@ -1027,14 +1112,15 @@ end
 
 -- Titres des blocs d ensembles : comme un titre de bloc, avec un chevron
 -- (vers le bas : ouvert, vers la droite : cache) et l icone de l ensemble,
--- et cliquables : onToggle(cle) cache ou montre ses objets (garde d une
--- session a l autre). Boutons simples ancres a la fenetre ; list : la
--- reserve de titres de cette fenetre.
-local function setHeadOf(parent, list, i, onToggle)
+-- et cliquables : onToggle(cle, titre) cache ou montre ses objets (garde
+-- d une session a l autre). Ancres a la fenetre ; list : la reserve de
+-- titres de cette fenetre. secure (sacs) : bouton de bascule securise
+-- (marche en combat), onToggle apres coup ; sinon bouton simple (banque).
+local function setHeadOf(parent, list, i, onToggle, secure)
     local h = list[i]
     if h then return h end
     local C = ns.COLORS
-    h = CreateFrame("Button", nil, parent)
+    h = CreateFrame("Button", nil, parent, secure and "SecureHandlerClickTemplate" or nil)
     h:SetHeight(SECTION - 4)
     h:RegisterForClicks("LeftButtonUp")
     h.chev = ns.UI.Chevron(h, 10, "DOWN")
@@ -1052,9 +1138,15 @@ local function setHeadOf(parent, list, i, onToggle)
     h.line:SetPoint("LEFT", h.title, "RIGHT", 6, 0)
     h.line:SetPoint("RIGHT", h, "RIGHT", 0, 0)
     ns.UI.Gradient(h.line, "HORIZONTAL", C.gold[1], C.gold[2], C.gold[3], 0.7, C.gold[1], C.gold[2], C.gold[3], 0)
-    h:SetScript("OnClick", function(self)
-        if self.key then onToggle(self.key) end
-    end)
+    if secure then
+        secureToggle(h, nil, function(self)
+            if self.key then onToggle(self.key, self) end
+        end)
+    else
+        h:SetScript("OnClick", function(self)
+            if self.key then onToggle(self.key, self) end
+        end)
+    end
     h:SetScript("OnEnter", function(self)
         self.title:SetTextColor(1, 1, 1)
         local t = ns.Tooltip(self, "ANCHOR_TOP")
@@ -1069,29 +1161,38 @@ local function setHeadOf(parent, list, i, onToggle)
     return h
 end
 
--- titre d un bloc d ensemble pose en haut de la ligne y : chevron, icone,
--- « Nom (N) » (rien d autre quand il est cache : le chevron le dit)
-local function fillSetHead(h, parent, blk, hidden, y)
-    h.key, h.hidden = blk.key, hidden
-    h.icon:SetTexture(blk.set.icon)
+-- titre d un bloc d ensemble : chevron, icone, « Nom (N) » (rien d autre
+-- quand il est cache : le chevron le dit), pose en haut de la ligne y
+-- (sans y : place par la pile des sacs)
+local function showSetState(h, hidden)
+    h.hidden = hidden
     h.chev:SetDir(hidden and "RIGHT" or "DOWN")
+end
+local function fillSetHead(h, parent, blk, hidden, y)
+    h.key = blk.key
+    showSetState(h, hidden)
+    h.icon:SetTexture(blk.set.icon)
     h.title:SetText(string.format(L.BAGS_SET_HEAD, blk.set.name or L.BAGS_SETS_OTHER, #blk.list))
-    h:ClearAllPoints()
-    h:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -(y + 1))
-    h:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -(y + 1))
-    h:Show()
+    if y then
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, -(y + 1))
+        h:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, -(y + 1))
+        h:Show()
+    end
 end
 
--- sacs : titres et clic (cache ou montre, hors combat : la disposition
--- bouge des boutons securises)
+-- sacs : titres et clic, en combat aussi (le code securise du sac a deja
+-- cache ou montre le bloc) : etat garde, chevron, et hors combat la
+-- disposition refaite
 local layout
 local setHeads = {}
-local function toggleBagSet(key)
-    if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
-    db.setsHidden[key] = (not db.setsHidden[key]) or nil
-    layout()
+local function bagSetToggled(key, h)
+    local on = frame:GetAttribute(h:GetAttribute("cui-key") or "") and true or false
+    db.setsHidden[key] = (not on) or nil
+    showSetState(h, not on)
+    if not InCombatLockdown() then layout() end
 end
-local function setHeadAt(i) return setHeadOf(frame, setHeads, i, toggleBagSet) end
+local function setHeadAt(i) return setHeadOf(frame, setHeads, i, bagSetToggled, true) end
 
 -- Charte des fenetres CorpUI : ombre, bandeau degrade de l accent avec un
 -- filet d or, logo et titre en or (police des titres). Textures seulement :
@@ -1141,7 +1242,7 @@ end
 local function bagSlotAt(i)
     local s = bagSlotBtns[i]
     if s then return s end
-    s = CreateFrame("Button", nil, frame)
+    s = CreateFrame("Button", nil, boxOf("slots"))
     s:SetSize(BAGSLOT, BAGSLOT)
     ns.UI.Skin(s, 0.9)
     s.icon = s:CreateTexture(nil, "ARTWORK")
@@ -1207,60 +1308,81 @@ ns.RefreshBagSlots = refreshBagSlots
 
 function layout()   -- local declaree plus haut (titres des ensembles)
     -- en combat : on ne bouge rien (boutons securises), mais icones,
-    -- nombres et liseres se mettent a jour
+    -- nombres et liseres se mettent a jour ; les blocs se cachent et se
+    -- montrent quand meme (RELAYOUT)
     if InCombatLockdown() then layoutPending = true updateAll() return end
     layoutPending = false
     local cols, size, gap = db.columns, db.size, db.spacing
     local step = size + gap
     local used = {}
     local reagentBag = (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or ((NUM_BAG_SLOTS or 4) + 1)
-    local y = HEAD            -- haut de la ligne en cours
-    local n = 0               -- emplacements places dans le bloc en cours
-    local nsec = 0            -- titres de blocs utilises
+    local chain, states, inChain = {}, {}, {}
+    local box                 -- bloc en cours
+    local y = 0               -- haut de la ligne en cours, dans le bloc
+    local n = 0               -- emplacements places dans la grille en cours
+    local nsec = 0            -- titres du bloc utilises
+    local function begin(name)
+        box, y, n, nsec = boxOf(name), 0, 0, 0
+    end
+    -- bloc fini : dans la pile (hauteur ouvert, ferme ; cle d etat)
+    local function push(f, h, o, k, x, d)
+        chain[#chain + 1] = { f = f, h = h, o = o or 0, k = k, x = x or 0, d = d or 0 }
+        inChain[f] = true
+    end
+    local function finish(o, k)
+        for i = nsec + 1, #box.sections do
+            box.sections[i].title:Hide()
+            box.sections[i].line:Hide()
+        end
+        box:SetHeight(math.max(1, y))
+        push(box, y, o, k)
+    end
     local function place(bag, slot)
         local key = bag .. ":" .. slot
         local btn = buttons[key] or makeButton(bag, slot)
         used[key] = true
+        if btn:GetParent() ~= box then btn:SetParent(box) end
         local col, row = n % cols, math.floor(n / cols)
         btn:SetSize(size, size)
         btn:ClearAllPoints()
-        btn:SetPoint("TOPLEFT", PAD + col * step, -(y + row * step))
+        btn:SetPoint("TOPLEFT", box, "TOPLEFT", PAD + col * step, -(y + row * step))
         btn:Show()
         n = n + 1
     end
     local function rowsOf(count) return math.max(0, math.ceil(count / cols)) end
     local function header(text)
         nsec = nsec + 1
-        local s = sectionAt(nsec)
+        local s = sectionOf(box, box.sections, nsec)
         s.title:SetText(text)
         s.title:ClearAllPoints()
-        s.title:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(y + 4))
+        s.title:SetPoint("TOPLEFT", box, "TOPLEFT", PAD, -(y + 4))
         s.title:Show()
         s.line:Show()
         y = y + SECTION
     end
 
-    -- emplacements des sacs (facultatif) : sacs 1 a 4 et sac de composants
+    -- emplacements des sacs : sacs 1 a 4 et sac de composants. Toujours
+    -- prets, montres selon db.showBagSlots (bouton, en combat aussi) ;
+    -- fermes, sans titre de bloc dessous : un peu d air sous la recherche
+    begin("slots")
+    header(BAGSLOTTEXT or L.BAGS_SLOTS_TITLE)
     local nSlot = 0
-    if db.showBagSlots then
-        header(BAGSLOTTEXT or L.BAGS_SLOTS_TITLE)
-        for _, bag in ipairs(ns.PlayerBags()) do
-            local inv = bag ~= 0 and invSlotOf(bag)
-            if inv then
-                nSlot = nSlot + 1
-                local s = bagSlotAt(nSlot)
-                s.bag, s.inv = bag, inv
-                s:ClearAllPoints()
-                s:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + (nSlot - 1) * (BAGSLOT + 4), -(y + 1))
-                s:Show()
-            end
+    for _, bag in ipairs(ns.PlayerBags()) do
+        local inv = bag ~= 0 and invSlotOf(bag)
+        if inv then
+            nSlot = nSlot + 1
+            local s = bagSlotAt(nSlot)
+            s.bag, s.inv = bag, inv
+            s:ClearAllPoints()
+            s:SetPoint("TOPLEFT", box, "TOPLEFT", PAD + (nSlot - 1) * (BAGSLOT + 4), -(y + 1))
+            s:Show()
         end
-        y = y + BAGSLOT + 8
     end
+    y = y + BAGSLOT + 8
     for i = nSlot + 1, #bagSlotBtns do bagSlotBtns[i]:Hide() end
+    finish(db.groupByType and 0 or 6, "cui-on-slots")
+    states["cui-on-slots"] = db.showBagSlots and true or false
     refreshBagSlots()
-    -- sans la rangee (ni titre de bloc) : un peu d air sous la recherche
-    if not db.showBagSlots and not db.groupByType then y = y + 6 end
 
     -- sacs normaux (0 a 4)
     local bags, slots = {}, {}
@@ -1274,6 +1396,7 @@ function layout()   -- local declaree plus haut (titres des ensembles)
     -- objets des ensembles d equipement (option) : un bloc par ensemble,
     -- apres le bloc principal
     local main, setBlocks = splitSets(bags, slots, db.separateSets)
+    begin("main")
     if db.groupByType then
         -- un bloc par type, dans l ordre des sacs a l interieur de chaque bloc
         local groups = {}
@@ -1298,60 +1421,66 @@ function layout()   -- local declaree plus haut (titres des ensembles)
         for _, i in ipairs(main) do place(bags[i], slots[i]) end
         y = y + math.max(1, rowsOf(n)) * step
     end
+    finish()
 
     -- blocs des ensembles : titre cliquable (chevron, icone, nom, nombre
-    -- d objets) ; ensemble cache : le titre seul, ses cases comptees pleines
-    hiddenSlots = 0
+    -- d objets), puis ses cases dans un bloc a part ; ensemble cache : le
+    -- titre seul (ses cases restent comptees pleines)
     local nHead = 0
     for _, blk in ipairs(setBlocks) do
         nHead = nHead + 1
         local h = setHeadAt(nHead)
+        local k = "cui-on-set" .. nHead
         local hidden = db.setsHidden[blk.key] and true or false
-        fillSetHead(h, frame, blk, hidden, y)
-        y = y + SECTION
-        if hidden then
-            hiddenSlots = hiddenSlots + #blk.list
-        else
-            n = 0
-            for _, i in ipairs(blk.list) do place(bags[i], slots[i]) end
-            y = y + rowsOf(n) * step
-        end
+        h:SetAttribute("cui-key", k)
+        fillSetHead(h, frame, blk, hidden)
+        push(h, SECTION, nil, nil, PAD, 1)
+        begin("set" .. nHead)
+        for _, i in ipairs(blk.list) do place(bags[i], slots[i]) end
+        y = y + rowsOf(n) * step
+        finish(0, k)
+        states[k] = not hidden
     end
     for i = nHead + 1, #setHeads do setHeads[i]:Hide() end
 
     -- sac de composants : son propre bloc, sous un titre
     local reagentSlots = ns.BagSlots(reagentBag)
     if reagentSlots > 0 then
+        begin("reagent")
         header(L.BAGS_REAGENTS)
-        n = 0
         for slot = 1, reagentSlots do place(reagentBag, slot) end
         y = y + rowsOf(n) * step
+        finish()
     end
 
     -- trousseau de cles : son propre bloc (toutes les cases, ou seulement
-    -- celles qui ont une cle)
-    local keyMode = db.keyring or "all"
-    if db.showKeyring and keyringShown() then
+    -- celles qui ont une cle), montre selon db.showKeyring (bouton, en
+    -- combat aussi)
+    if keyringShown() then
+        local keyMode = db.keyring or "all"
         local list = {}
         for slot = 1, keyringSize() do
             if keyMode == "all" or containerInfo(KEY_BAG, slot) then list[#list + 1] = slot end
         end
         if #list > 0 then
+            begin("keys")
             header((type(KEYRING) == "string" and not issecret(KEYRING) and KEYRING ~= "") and KEYRING or L.BAGS_KEYS)
-            n = 0
             for _, slot in ipairs(list) do place(KEY_BAG, slot) end
             y = y + rowsOf(n) * step
+            finish(0, "cui-on-keys")
         end
+        -- etat pose meme sans bloc : le bouton bascule toujours db.showKeyring
+        states["cui-on-keys"] = db.showKeyring and true or false
     end
 
-    for i = nsec + 1, #sections do
-        sections[i].title:Hide()
-        sections[i].line:Hide()
+    for _, b in pairs(boxes) do
+        if not inChain[b] then b:Hide() end
     end
     for key, btn in pairs(buttons) do
         if not used[key] then btn:Hide() end
     end
-    frame:SetSize(math.max(MIN_WIDTH, PAD * 2 + cols * size + (cols - 1) * gap), y - gap + FOOT)
+    local height = placeChain(chain, states, HEAD, FOOT - gap)
+    frame:SetSize(math.max(MIN_WIDTH, PAD * 2 + cols * size + (cols - 1) * gap), height)
     updateAll()
 end
 
@@ -1359,12 +1488,18 @@ end
 -- Construction
 ---------------------------------------------------------------------------
 
--- Fenetre deplacable (sacs, banque). Elle contient des boutons securises,
--- donc en combat le jeu refuse StartMoving, StopMovingOrSizing et SetPoint
--- (journal : glisser lache apres l entree en combat). Un glisser ne
--- commence que hors combat ; s il dure encore quand le combat arrive, il
--- est fini sur PLAYER_REGEN_DISABLED, juste avant le verrouillage.
+-- Fenetre deplacable (sacs, banque). Une fenetre protegee (les sacs :
+-- boutons securises) ne se deplace pas en combat par l addon : le jeu
+-- refuse StartMoving, StopMovingOrSizing et SetPoint (journal : glisser
+-- lache apres l entree en combat). Son glisser normal ne commence donc que
+-- hors combat, et s il dure encore quand le combat arrive il est fini sur
+-- PLAYER_REGEN_DISABLED, juste avant le verrouillage ; en combat,
+-- onCombatDrag(f, debut) prend le relais (sacs : DRAG_DOWN / DRAG_UP).
+-- Une fenetre sans rien de protege (banque) se deplace aussi en combat.
 local dragging = {}       -- cadre en cours de glisser -> fonction qui rend sa position
+local function lockedNow(f)
+    return InCombatLockdown() and f:IsProtected() and true or false
+end
 local function stopDrag(f)
     local store = dragging[f]
     if not store then return end
@@ -1372,30 +1507,110 @@ local function stopDrag(f)
     f:StopMovingOrSizing()
     ns.PinTop(f, store(), true)
 end
-local function makeDraggable(f, store)
+local function makeDraggable(f, store, onCombatDrag)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
-        if InCombatLockdown() then return end
+        if lockedNow(self) then
+            if onCombatDrag then onCombatDrag(self, true) end
+            return
+        end
         dragging[self] = store
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", function(self)
-        -- en combat : deja fini a l entree en combat (sinon a la sortie)
-        if InCombatLockdown() then return end
+        if onCombatDrag then onCombatDrag(self, false) end
+        -- protegee en combat : deja fini a l entree en combat
+        if lockedNow(self) then return end
         stopDrag(self)
     end)
 end
 
+-- Sacs en combat : le code securise du sac retient ou on l a pris (appui)
+-- et le pose sous le curseur au relachement ("$cursor", permis aux cadres
+-- proteges en combat). Pendant le glisser, un cadre fantome (non protege)
+-- suit la souris pour montrer ou il arrivera. cui-combat : pose a
+-- l entree en combat, retire a la sortie.
+local DRAG_DOWN = [[
+    self:SetAttribute("cui-mx", nil)
+    if button ~= "LeftButton" or not self:GetAttribute("cui-combat") then return end
+    local mx, my = self:GetMousePosition()
+    if not mx then return end
+    self:SetAttribute("cui-mx", mx * self:GetWidth())
+    self:SetAttribute("cui-my", (1 - my) * self:GetHeight())
+]]
+local DRAG_UP = [[
+    local mx, my = self:GetAttribute("cui-mx"), self:GetAttribute("cui-my")
+    self:SetAttribute("cui-mx", nil)
+    if button ~= "LeftButton" or not mx or not my then return end
+    self:ClearAllPoints()
+    self:SetPoint("TOPLEFT", "$cursor", -mx, my)
+]]
+local ghost
+local movedInCombat = false
+local ghostUsed = false   -- glisser par le fantome depuis le dernier relachement
+local function ghostDrag(f, start)
+    if not start then
+        if ghost and ghost:IsShown() then
+            ghost:StopMovingOrSizing()
+            ghost:Hide()
+        end
+        return
+    end
+    local l, t = f:GetLeft(), f:GetTop()
+    if not l or not t then return end
+    if not ghost then
+        local C = ns.COLORS
+        ghost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        ghost:SetFrameStrata("DIALOG")
+        ghost:SetMovable(true)
+        ghost:SetClampedToScreen(true)
+        ghost:EnableMouse(false)
+        ns.UI.SetBackdrop(ghost, 0.3)
+        if ghost.SetBackdropBorderColor then ghost:SetBackdropBorderColor(C.gold[1], C.gold[2], C.gold[3], 0.9) end
+    end
+    ghost:SetScale(f:GetScale())
+    ghost:SetSize(f:GetWidth(), f:GetHeight())
+    ghost:ClearAllPoints()
+    ghost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+    ghost:Show()
+    ghost:StartMoving()
+    ghostUsed = true
+end
+
 local function build()
     db.pos = db.pos or { point = "BOTTOMRIGHT", x = -80, y = 120 }
-    frame = CreateFrame("Frame", "CorpUIBags", UIParent, "BackdropTemplate")
+    -- cadre securise : il porte la pile des blocs (RELAYOUT) et son
+    -- deplacement en combat (appui / relachement)
+    frame = CreateFrame("Frame", "CorpUIBags", UIParent, "SecureHandlerMouseUpDownTemplate,BackdropTemplate")
     frame:SetFrameStrata("HIGH")
     frame:SetSize(300, 300)
     ns.ApplyPos(frame, db.pos)
     frame:SetClampedToScreen(true)
-    makeDraggable(frame, function() return db.pos end)
+    -- les clics sur le fond restent au sac (pas transmis a UIParent)
+    if frame.SetPropagateMouseClicks then pcall(frame.SetPropagateMouseClicks, frame, false) end
+    frame:SetAttribute("_cuirelayout", RELAYOUT)
+    frame:SetAttribute("_onmousedown", DRAG_DOWN)
+    frame:SetAttribute("_onmouseup", DRAG_UP)
+    makeDraggable(frame, function() return db.pos end, ghostDrag)
+    -- apres le code securise du relachement : fantome range, et position
+    -- deplacee en combat notee (accrochee a UIParent a la sortie du combat ;
+    -- combat fini pendant le glisser : tout de suite)
+    frame:HookScript("OnMouseUp", function(self)
+        ghostDrag(self, false)
+        local used = ghostUsed
+        ghostUsed = false
+        if not InCombatLockdown() then
+            if used then ns.PinTop(self, db.pos, true) end
+            return
+        end
+        local l, t = self:GetLeft(), self:GetTop()
+        if l and t then
+            db.pos.point, db.pos.rel, db.pos.x, db.pos.y = "TOPLEFT", "BOTTOMLEFT", l, t
+            movedInCombat = true
+        end
+    end)
     frame:Hide()
 
     dressWindow(frame, L.MOD_BAGS, 24)
@@ -1413,11 +1628,12 @@ local function build()
     sort:SetHeight(20)
     sort:SetPoint("LEFT", search, "RIGHT", 8, 0)
 
-    -- afficher / cacher la rangee des emplacements de sacs
-    local slotsBtn = ns.UI.Button(frame, "", 22, function()
-        if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
-        db.showBagSlots = not db.showBagSlots
-        layout()
+    -- afficher / cacher la rangee des emplacements de sacs (bouton
+    -- securise : en combat aussi)
+    local slotsBtn = ns.UI.Button(frame, "", 22, nil, "SecureHandlerClickTemplate")
+    secureToggle(slotsBtn, "cui-on-slots", function()
+        db.showBagSlots = frame:GetAttribute("cui-on-slots") and true or false
+        if not InCombatLockdown() then layout() end
     end)
     slotsBtn:SetSize(22, 20)
     slotsBtn:SetPoint("LEFT", sort, "RIGHT", 4, 0)
@@ -1432,12 +1648,13 @@ local function build()
     end)
     slotsBtn:HookScript("OnLeave", ns.HideTooltip)
 
-    -- afficher / cacher le trousseau de cles (si le jeu en a un)
+    -- afficher / cacher le trousseau de cles (si le jeu en a un ; bouton
+    -- securise : en combat aussi)
     if keyringShown() then
-        local keysBtn = ns.UI.Button(frame, "", 22, function()
-            if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
-            db.showKeyring = not db.showKeyring
-            layout()
+        local keysBtn = ns.UI.Button(frame, "", 22, nil, "SecureHandlerClickTemplate")
+        secureToggle(keysBtn, "cui-on-keys", function()
+            db.showKeyring = frame:GetAttribute("cui-on-keys") and true or false
+            if not InCombatLockdown() then layout() end
         end)
         keysBtn:SetSize(22, 20)
         keysBtn:SetPoint("LEFT", slotsBtn, "RIGHT", 4, 0)
@@ -1730,7 +1947,12 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if not InCombatLockdown() then applyBindings() end
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- encore permis ici : le verrouillage commence juste apres
-        for f in pairs(dragging) do stopDrag(f) end
+        -- (fenetre protegee seulement : la banque se deplace en combat)
+        for f in pairs(dragging) do
+            if f:IsProtected() then stopDrag(f) end
+        end
+        -- sacs : deplacement par le code securise (DRAG_DOWN / DRAG_UP)
+        if frame then frame:SetAttribute("cui-combat", true) end
         -- derniere occasion de poser les attributs securises : contextes
         -- reverifies aupres du jeu, puis chaque case remise a l action du
         -- combat (utiliser, ou rien chez un PNJ) ; aussi les cases vides
@@ -1752,7 +1974,17 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
             end)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        for f in pairs(dragging) do stopDrag(f) end
+        for f in pairs(dragging) do
+            if f:IsProtected() then stopDrag(f) end
+        end
+        if frame then
+            frame:SetAttribute("cui-combat", nil)
+            -- sacs deplaces en combat : accroches a UIParent, position gardee
+            if movedInCombat then
+                movedInCombat = false
+                ns.PinTop(frame, db.pos, true)
+            end
+        end
         if layoutPending then apply() layout() end
         if contextPending then applyContext() end
     elseif CONTEXT_EVENTS[event] then
