@@ -28,6 +28,7 @@ Encheres\StringsPlus.lua
 Encheres\StringsEnvoi.lua
 Encheres\StringsEssences.lua
 Encheres\StringsFab.lua
+Encheres\StringsCommissions.lua
 Encheres\Encheres.lua
 Encheres\Panneau.lua
 Encheres\DesenchantInterdits.lua
@@ -42,5 +43,7 @@ Encheres\Releve.lua
 Encheres\Envoi.lua
 Encheres\Accepter.lua
 Encheres\Essences.lua
+Encheres\CommissionsDonnees.lua
+Encheres\Commissions.lua
 Dez\Strings.lua
 Dez\Dez.lua

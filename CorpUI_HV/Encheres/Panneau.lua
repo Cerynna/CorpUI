@@ -376,18 +376,24 @@ function AH.Refresh(key)
     if side and side:IsShown() and (key == nil or key == current) then refreshCurrent() end
 end
 
+-- largeur des onglets : texte + 14 px ; trop large (7 onglets depuis le
+-- 06/12) : la marge baisse jusqu a 4 px avant que les textes ne soient
+-- reduits (coupes : nom complet au survol)
 local function layoutTabs()
     local avail = W - 26
-    local widths, sum = {}, 0
+    local n = #tabBtns
+    local text, sum = {}, 0
     for i, b in ipairs(tabBtns) do
         b.text:SetText(b.def.label())
-        widths[i] = (b.text:GetStringWidth() or 40) + 14
-        sum = sum + widths[i]
+        text[i] = b.text:GetStringWidth() or 40
+        sum = sum + text[i]
     end
-    local k = sum > avail and avail / sum or 1
+    local pad = 14
+    if n > 0 and sum + n * pad > avail then pad = math.max(4, (avail - sum) / n) end
+    local k = (sum > 0 and sum + n * pad > avail) and (avail - n * pad) / sum or 1
     local x = 2
     for i, b in ipairs(tabBtns) do
-        local w = math.floor(widths[i] * k)
+        local w = math.floor(text[i] * k + pad)
         b:SetWidth(w)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", side, "TOPLEFT", x, -2)
@@ -411,9 +417,17 @@ local function build()
         b:SetHeight(TAB_H)
         b.def = def
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        b.text:SetPoint("LEFT", 4, 0)
-        b.text:SetPoint("RIGHT", -4, 0)
+        b.text:SetPoint("LEFT", 1, 0)
+        b.text:SetPoint("RIGHT", -1, 0)
         b.text:SetWordWrap(false)
+        b:SetScript("OnEnter", function(self)
+            local ok, cut = pcall(self.text.IsTruncated, self.text)
+            if not (ok and cut == true) then return end
+            local t = ns.Tooltip(self, "ANCHOR_TOP")
+            t:AddLine(self.def.label(), 1, 1, 1)
+            t:Show()
+        end)
+        b:SetScript("OnLeave", function() ns.HideTooltip() end)
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.06)
