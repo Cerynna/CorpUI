@@ -50,7 +50,7 @@ CorpUI remplace l'interface du jeu par un ensemble de modules cohérents, du cad
 | **Chat** | Fenêtres de discussion au style CorpUI : onglets détachés, colonne d'icônes, champ de saisie encadré, onglets par défaut, historique, copie du texte et des liens. | `/corp chat` |
 | **Compteur** | Fenêtres façon Details : dégâts, soins, absorptions, interruptions, dissipations, morts, détail par sort et par rang de chaque joueur, même en combat, et la menace du groupe sur ta cible avec alerte avant l'aggro. | `/corp compteur` |
 | **Sacs** | Tous les sacs en un seul, recherche et tri ; banque ; icône de l'ensemble d'équipement sur les objets qui en font partie. Maj + clic pour partager une pile ; Ctrl + clic gauche pour verrouiller un objet (cadenas : jamais vendu chez le marchand ni à l'HV) ; Ctrl + clic droit pour l'essayer ; double clic pour copier l'ID d'un objet (aussi dans AtlasLoot). | `/corp sacs` |
-| **Butin** | Fenêtre de butin et jets de groupe (Besoin, Cupidité, Passer). | `/corp butin` |
+| **Butin** | Fenêtre de butin et jets de groupe (Besoin, Cupidité, Passer), avec sous chaque jet le choix et le jet de chacun dans le groupe, jusqu'au gagnant. | `/corp butin` |
 | **Éclats du butin** | Les objets de quête scintillent toujours ; herbes et filons scintillent à l'approche (plus vifs à portée, gris si la récolte est impossible). | `/corp eclats` |
 | **Marchand** | Réparation et vente des objets gris automatiques (sauf les objets verrouillés dans les sacs), rachat des réactifs. | `/corp marchand` |
 | **Habillage** | Les fenêtres de Blizzard au style CorpUI (fiche du personnage, grimoire, talents, journal, métiers, hôtel des ventes, courrier…), déplaçables. | `/corp habillage` |
