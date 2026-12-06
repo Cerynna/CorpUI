@@ -23,7 +23,7 @@ Cadres, barres d'action, chat, sacs, hôtel des ventes, outils de groupe et de r
 
 CorpUI remplace l'interface du jeu par un ensemble de modules cohérents, du cadre du joueur jusqu'à l'hôtel des ventes. Chaque module s'active ou se coupe à part, se règle dans la même fenêtre et suit le profil du personnage.
 
-- **Une seule fenêtre de réglages** : une colonne de pages (Interface, Groupe et raid, Outils), une recherche dans toutes les options, un aperçu en direct des cadres pendant qu'on les règle.
+- **Une seule fenêtre de réglages** : une colonne de pages (Interface, Groupe et raid, Social, Outils), une recherche dans toutes les options, un aperçu en direct des cadres pendant qu'on les règle.
 - **Une apparence plate et sobre** : fonds neutres, liserés fins, accent à la couleur de la classe, avec une disposition d'écran prête à l'emploi.
 - **Profils** par personnage, copie et partage par texte.
 - **10 langues** : français, anglais, allemand, espagnol, portugais, italien, russe, chinois simplifié et traditionnel, coréen.
@@ -68,6 +68,12 @@ CorpUI remplace l'interface du jeu par un ensemble de modules cohérents, du cad
 | **Invitations** | Invite automatiquement les joueurs qui envoient un mot clé (`+1`). | `/corp inv` |
 | **Sorts au clic** | Lancer un sort en cliquant sur un cadre CorpUI. | `/corp clics` |
 | **Qui a CorpUI** | Les joueurs de ta guilde et de ton groupe qui utilisent CorpUI. Quand l'un d'eux a une version plus récente, une fenêtre te le dit, avec le lien de téléchargement à copier (`/corp qui test` pour la voir). | `/corp qui` |
+
+### Social
+
+| Module | Ce qu'il fait | Commande |
+| --- | --- | --- |
+| **Flood** | Tes messages enregistrés (pub, recrutement de guilde…), jusqu'à 20, chacun avec son canal (`/1` à `/10`, dire, crier, guilde) et sa faction. Toutes les X minutes en capitale, un bouton apparaît : un clic envoie l'un d'eux, tiré au hasard (clic droit : pas cette fois ; Maj + clic : un autre message). Rien ne part sans ton clic. Liste commune à tous tes personnages. | `/corp flood` |
 
 ### Outils
 

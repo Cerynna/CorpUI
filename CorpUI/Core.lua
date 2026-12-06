@@ -2630,7 +2630,7 @@ local ADDON_OF = {
     marchand = "CorpUI_Marchand", reactifs = "CorpUI_Marchand", habillage = "CorpUI_Habillage",
     buffs = "CorpUI_Buffs", dissipation = "CorpUI_Dissipation", rappels = "CorpUI_Rappels", cd = "CorpUI_Recharges",
     note = "CorpUI_Notes", raid = "CorpUI_Raid", inv = "CorpUI_Invitations",
-    clics = "CorpUI_Clics",
+    clics = "CorpUI_Clics", flood = "CorpUI_Flood",
     persos = "CorpUI_Persos", metiers = "CorpUI_Metiers", hv = "CorpUI_HV", compta = "CorpUI_HV", dez = "CorpUI_HV",
     essences = "CorpUI_HV",
     talents = "CorpUI_Talents", sorts = "CorpUI_Sorts", jeux = "CorpUI_Jeux", murloc = "CorpUI_Jeux",
@@ -2878,6 +2878,10 @@ local PAGES = {
     { key = "raid", cmds = { "raid" } },
     { key = "inv", cmds = { "inv" } },
     { key = "clics", cmds = { "clics" } },
+    -- social (06/12) : messages a envoyer d un clic en capitale (liste
+    -- jusqu a 20 messages : la page defile)
+    { cat = "CAT_SOCIAL" },
+    { key = "flood", cmds = { "flood" }, scroll = true },
     { cat = "CAT_TOOLS" },
     { key = "persos", cmds = { "persos" } },
     { key = "metiers", cmds = { "metiers", "dez" } },
@@ -3978,11 +3982,12 @@ local function buildTabs()
     end
 
     local y = -8 - SEARCH_H
+    -- intertitre pose seulement au premier onglet qui le suit : une
+    -- categorie sans onglet (modules coupes ou absents) n a pas d intertitre
+    local pendingCat
     for _, p in ipairs(list) do
         if p.cat then
-            local h = addHeader(p.cat)
-            h:SetPoint("TOPLEFT", tabCol, "TOPLEFT", PAD / 2, y - 4)
-            y = y - CAT_H - 6
+            pendingCat = p.cat
         else
             p.sections = {}
             local first
@@ -3998,6 +4003,12 @@ local function buildTabs()
                 end
             end
             if #p.sections > 0 then
+                if pendingCat then
+                    local h = addHeader(pendingCat)
+                    h:SetPoint("TOPLEFT", tabCol, "TOPLEFT", PAD / 2, y - 4)
+                    y = y - CAT_H - 6
+                    pendingCat = nil
+                end
                 local label = (p.label and L[p.label]) or (first and first.title and first.title()) or p.key
                 addTab(p, label, p.icon or (first and first.icon))
                 tabs[#tabs]:SetPoint("TOPLEFT", tabCol, "TOPLEFT", PAD / 2, y)
