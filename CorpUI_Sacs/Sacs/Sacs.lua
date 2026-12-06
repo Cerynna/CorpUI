@@ -14,7 +14,8 @@
     places libres. Options : taille et espacement des cases, lisere de
     qualite, objets de quete, nouveaux objets surlignes, niveau d objet,
     icone de l ensemble d equipement (gestionnaire du jeu, coin haut gauche),
-    regroupement par type (affichage seulement : chaque bouton reste lie a
+    objets des ensembles a part (un bloc par ensemble, un clic sur son titre
+    le cache ou le montre), regroupement par type (affichage seulement : chaque bouton reste lie a
     son sac et a sa place reels ; la disposition ne change que hors combat).
 
     Ouverture : les touches des sacs (B, Maj+B...) cliquent un bouton
@@ -207,7 +208,8 @@ local function readEquipSets()
                 local ok2, name, icon = pcall(E.GetEquipmentSetInfo, id)
                 if ok2 and type(name) == "string" and not issecret(name) and name ~= ""
                     and icon ~= nil and not issecret(icon) then
-                    list[#list + 1] = { name = name, icon = icon }
+                    -- order : rang dans la liste du jeu (ordre des blocs)
+                    list[#list + 1] = { name = name, icon = icon, order = #list + 1 }
                 end
             end
         end
@@ -216,10 +218,15 @@ local function readEquipSets()
     return list
 end
 
--- icone de l ensemble de la case (le premier que le jeu cite), sinon nil.
--- Le jeu donne les noms des ensembles separes par des virgules : un nom
--- est reconnu entier (debut ou virgule avant, fin ou virgule apres).
-local function equipSetIcon(bag, slot)
+-- dans un ensemble, mais aucun nom reconnu : icone generique, bloc a part
+-- (sous le titre "Ensembles d equipement"), apres ceux du jeu
+local SET_OTHER = { icon = SET_FALLBACK, order = math.huge }
+
+-- ensemble de la case (le premier que le jeu cite) : { name, icon, order },
+-- SET_OTHER, ou nil hors ensemble. Le jeu donne les noms des ensembles
+-- separes par des virgules : un nom est reconnu entier (debut ou virgule
+-- avant, fin ou virgule apres).
+local function equipSetOf(bag, slot)
     local fn = C_Container and C_Container.GetContainerItemEquipmentSetInfo
     if not fn then return nil end
     local ok, inSet, names = pcall(fn, bag, slot)
@@ -233,18 +240,23 @@ local function equipSetIcon(bag, slot)
         while true do
             local a, z = names:find(s.name, from, true)
             if not a then break end
-            if not looseAt or a < looseAt then loose, looseAt = s.icon, a end
+            if not looseAt or a < looseAt then loose, looseAt = s, a end
             local head = a == 1 or names:sub(1, a - 1):match(",%s*$") ~= nil
             local tail = z == #names or names:sub(z + 1, z + 1) == ","
             if head and tail then
-                if not at or a < at then best, at = s.icon, a end
+                if not at or a < at then best, at = s, a end
                 break
             end
             from = a + 1
         end
     end
-    -- dans un ensemble mais aucun nom reconnu : icone generique
-    return best or loose or SET_FALLBACK
+    return best or loose or SET_OTHER
+end
+
+-- icone de l ensemble de la case, sinon nil
+local function equipSetIcon(bag, slot)
+    local s = equipSetOf(bag, slot)
+    return s and s.icon
 end
 
 local function clearNew(b)
@@ -296,6 +308,9 @@ local function category(bag, slot)
 end
 
 local newCount = 0
+-- cases des blocs d ensembles caches (layout) : pleines, comptees dans le
+-- total des places
+local hiddenSlots = 0
 
 -- texte de la recherche (partage par les sacs et la banque), en minuscules
 local function currentQuery()
@@ -412,7 +427,7 @@ local function updateAll()
             end
         end
     end
-    freeText:SetText(string.format(L.BAGS_FREE, free, total))
+    freeText:SetText(string.format(L.BAGS_FREE, free, total + hiddenSlots))
     moneyText:SetText(ns.FormatMoney(GetMoney()))
 end
 
@@ -976,6 +991,55 @@ end
 
 local function sectionAt(i) return sectionOf(frame, sections, i) end
 
+-- Titres des blocs d ensembles d equipement (option "a part") : comme un
+-- titre de bloc, avec un chevron et l icone de l ensemble, et cliquables :
+-- un clic cache ou montre les objets de l ensemble (db.setsHidden[cle],
+-- garde d une session a l autre). Boutons simples ancres au sac, hors
+-- combat seulement (la disposition bouge des boutons securises).
+local layout
+local setHeads = {}
+local function setHeadAt(i)
+    local h = setHeads[i]
+    if h then return h end
+    local C = ns.COLORS
+    h = CreateFrame("Button", nil, frame)
+    h:SetHeight(SECTION - 4)
+    h:RegisterForClicks("LeftButtonUp")
+    h.chev = ns.UI.Chevron(h, 10, "DOWN")
+    h.chev:SetPoint("LEFT", h, "LEFT", 0, 0)
+    h.icon = h:CreateTexture(nil, "ARTWORK")
+    h.icon:SetSize(14, 14)
+    h.icon:SetPoint("LEFT", h.chev, "RIGHT", 3, 0)
+    h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    h.title:SetPoint("LEFT", h.icon, "RIGHT", 4, 0)
+    h.title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    h.line = h:CreateTexture(nil, "ARTWORK")
+    h.line:SetHeight(1)
+    ns.NoSnap(h.line)
+    h.line:SetPoint("LEFT", h.title, "RIGHT", 6, 0)
+    h.line:SetPoint("RIGHT", h, "RIGHT", 0, 0)
+    ns.UI.Gradient(h.line, "HORIZONTAL", C.gold[1], C.gold[2], C.gold[3], 0.7, C.gold[1], C.gold[2], C.gold[3], 0)
+    h:SetScript("OnClick", function(self)
+        if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
+        if not self.key then return end
+        db.setsHidden[self.key] = (not db.setsHidden[self.key]) or nil
+        layout()
+    end)
+    h:SetScript("OnEnter", function(self)
+        self.title:SetTextColor(1, 1, 1)
+        local t = ns.Tooltip(self, "ANCHOR_TOP")
+        t:AddLine(self.hidden and L.BAGS_SET_SHOW or L.BAGS_SET_HIDE)
+        t:Show()
+    end)
+    h:SetScript("OnLeave", function(self)
+        self.title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+        ns.HideTooltip()
+    end)
+    setHeads[i] = h
+    return h
+end
+
 -- Charte des fenetres CorpUI : ombre, bandeau degrade de l accent avec un
 -- filet d or, logo et titre en or (police des titres). Textures seulement :
 -- rien de securise ne s y ancre.
@@ -1088,7 +1152,7 @@ local function refreshBagSlots()
 end
 ns.RefreshBagSlots = refreshBagSlots
 
-local function layout()
+function layout()   -- local declaree plus haut (titres des ensembles)
     -- en combat : on ne bouge rien (boutons securises), mais icones,
     -- nombres et liseres se mettent a jour
     if InCombatLockdown() then layoutPending = true updateAll() return end
@@ -1154,11 +1218,39 @@ local function layout()
             end
         end
     end
+    -- objets des ensembles d equipement (option) : sortis du bloc principal,
+    -- un bloc par ensemble apres lui, dans l ordre du gestionnaire du jeu
+    -- (objet de plusieurs ensembles : celui que le jeu cite en premier)
+    local main, setBlocks = {}, {}
+    if db.separateSets then
+        local byKey = {}
+        for i = 1, #bags do
+            local s = equipSetOf(bags[i], slots[i])
+            if s then
+                local key = s.name or "?"
+                local blk = byKey[key]
+                if not blk then
+                    blk = { key = key, set = s, list = {} }
+                    byKey[key] = blk
+                    setBlocks[#setBlocks + 1] = blk
+                end
+                blk.list[#blk.list + 1] = i
+            else
+                main[#main + 1] = i
+            end
+        end
+        table.sort(setBlocks, function(a, b)
+            if a.set.order ~= b.set.order then return a.set.order < b.set.order end
+            return a.key < b.key
+        end)
+    else
+        for i = 1, #bags do main[i] = i end
+    end
     if db.groupByType then
         -- un bloc par type, dans l ordre des sacs a l interieur de chaque bloc
         local groups = {}
         for _, g in ipairs(GROUP_ORDER) do groups[g] = {} end
-        for i = 1, #bags do
+        for _, i in ipairs(main) do
             local list = groups[category(bags[i], slots[i])]
             list[#list + 1] = i
         end
@@ -1175,9 +1267,37 @@ local function layout()
         end
         if not any then y = y + step end
     else
-        for i = 1, #bags do place(bags[i], slots[i]) end
+        for _, i in ipairs(main) do place(bags[i], slots[i]) end
         y = y + math.max(1, rowsOf(n)) * step
     end
+
+    -- blocs des ensembles : titre cliquable (chevron, icone, nom, nombre
+    -- d objets) ; ensemble cache : le titre seul, ses cases comptees pleines
+    hiddenSlots = 0
+    local nHead = 0
+    for _, blk in ipairs(setBlocks) do
+        nHead = nHead + 1
+        local h = setHeadAt(nHead)
+        local hidden = db.setsHidden[blk.key] and true or false
+        h.key, h.hidden = blk.key, hidden
+        h.icon:SetTexture(blk.set.icon)
+        h.chev:SetDir(hidden and "RIGHT" or "DOWN")
+        h.title:SetText(string.format(hidden and L.BAGS_SET_HEAD_HIDDEN or L.BAGS_SET_HEAD,
+            blk.set.name or L.BAGS_SETS_OTHER, #blk.list))
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(y + 1))
+        h:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -(y + 1))
+        h:Show()
+        y = y + SECTION
+        if hidden then
+            hiddenSlots = hiddenSlots + #blk.list
+        else
+            n = 0
+            for _, i in ipairs(blk.list) do place(bags[i], slots[i]) end
+            y = y + rowsOf(n) * step
+        end
+    end
+    for i = nHead + 1, #setHeads do setHeads[i]:Hide() end
 
     -- sac de composants : son propre bloc, sous un titre
     local reagentSlots = ns.BagSlots(reagentBag)
@@ -1480,7 +1600,13 @@ local function buildWindow()
         db.groupByType = v
         if frame:IsShown() then layout() end
     end)
+    -- ensembles d equipement a part (disposition aussi : hors combat)
+    form:Check(L.BAGS_OPT_SETS, function() return db.separateSets end, function(v)
+        db.separateSets = v
+        if frame:IsShown() then layout() end
+    end)
     form:EndColumns()
+    form:Note(L.BAGS_SETS_NOTE)
     -- trousseau de cles (si le jeu en a un)
     if keyringShown() then
         form:Cycle(L.BAGS_OPT_KEYS, { "all", "used" },
@@ -1534,9 +1660,11 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         db.size = db.size or 36
         db.spacing = db.spacing or 4
         for key, v in pairs({ qualityBorder = true, qualityLow = false, questBorder = true, newGlow = true,
-                              itemLevel = true, groupByType = false, setIcon = true }) do
+                              itemLevel = true, groupByType = false, setIcon = true, separateSets = true }) do
             if db[key] == nil then db[key] = v end
         end
+        -- ensembles caches (clic sur leur titre) : nom de l ensemble -> true
+        if type(db.setsHidden) ~= "table" then db.setsHidden = {} end
         build()
         apply()
     elseif not db then
@@ -1564,9 +1692,10 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
             updateAll()
         end
     elseif event == "EQUIPMENT_SETS_CHANGED" then
-        -- ensemble cree, renomme, change d icone ou d objets : icones a jour
+        -- ensemble cree, renomme, change d icone ou d objets : icones a jour,
+        -- et blocs des ensembles refaits (option a part)
         equipSets = nil
-        updateAll()
+        if db.separateSets and frame and frame:IsShown() then layout() else updateAll() end
         if ns.BankRefresh then ns.BankRefresh() end
     elseif event == "BAG_UPDATE_COOLDOWN" then
         updateCooldowns()
