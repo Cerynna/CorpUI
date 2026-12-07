@@ -728,6 +728,12 @@ local function proxyFor(b)
         holder:SetID(b.bag)
         holder:SetSize(1, 1)
         holder:SetPoint("TOPLEFT")
+        -- invisible par le PARENT : le SetAlpha du bouton du jeu
+        -- (ItemButtonMixin) ne touche que l icone, le liseré, le compteur ;
+        -- le fond de case et la lueur bleue de la boutique
+        -- (BattlepayItemTexture, montree par defaut) restaient affiches
+        -- sur l ecran, sacs fermes (07/12)
+        holder:SetAlpha(0)
         proxyBags[b.bag] = holder
     end
     local ok, p = pcall(CreateFrame, "ItemButton", nil, holder, "ContainerFrameItemButtonTemplate")
