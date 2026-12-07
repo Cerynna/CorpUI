@@ -48,6 +48,25 @@
         benefice, pas encore revendu ; infobulles : le detail), tableau par
         palier (infobulle : detail), encheres d essences en cours,
         dernieres operations.
+      - Paliers (07/12, idee d un joueur de la guilde) : les objets suivis.
+        Les cinq paliers d essences se cochent ou se decochent un par un
+        (coches par defaut) ; paires personnalisees (20 au plus) : petite
+        forme, grande forme, rapport N (2 a 20 : N petites = 1 grande),
+        sens possible en jeu (les deux, combiner seulement, separer
+        seulement), nom facultatif (sinon celui de la grande forme).
+        Objet : depose depuis le curseur sur sa case (ou son champ),
+        numero ou nom tape (lien colle aussi) ; refuse : deux fois le meme
+        objet, un objet des essences d enchantement, un objet deja suivi.
+        Reglages par compte : CorpUIDB.auction.essences.off[cle] (palier
+        decoche) et .custom = { { lesser, greater, ratio, dir, name } } ;
+        une paire illisible ou en double est gardee mais pas suivie (grisee
+        dans le tableau, la raison au survol).
+    Paliers suivis (activeTiers) : les essences cochees puis les paires
+    perso ; reconstruits quand les reglages changent (signature), ce qui
+    refait le calcul. Le rapport remplace le 3 partout (prix de N inf,
+    echelle par lots de N, revente, unites du suivi : 1 grande = N
+    unites) ; un sens interdit n est jamais propose. Avec les reglages par
+    defaut, tout est comme avant.
     Calcul partage (evalCached : page, badge, sous-entrees, Accueil,
     panneau) : refait quand les prix ou les reglages changent (version),
     sinon quand un palier passe « trop ancien » (30 s au plus, pour l age
@@ -82,21 +101,26 @@ local ROW_H = 54
 local PAD = 8
 local PERIODS = { 7, 30, 90 }
 
+-- paliers d essences d enchantement : 3 inferieures = 1 superieure, dans
+-- les deux sens (les paires perso ont leur rapport et leur sens)
 local TIERS = {
-    { key = "magic", name = "ESS_T_MAGIC", lesser = 10938, greater = 10939 },
-    { key = "astral", name = "ESS_T_ASTRAL", lesser = 10998, greater = 11082 },
-    { key = "mystic", name = "ESS_T_MYSTIC", lesser = 11134, greater = 11135 },
-    { key = "nether", name = "ESS_T_NETHER", lesser = 11174, greater = 11175 },
-    { key = "eternal", name = "ESS_T_ETERNAL", lesser = 16202, greater = 16203 },
+    { key = "magic", name = "ESS_T_MAGIC", lesser = 10938, greater = 10939, ratio = 3, dir = "both" },
+    { key = "astral", name = "ESS_T_ASTRAL", lesser = 10998, greater = 11082, ratio = 3, dir = "both" },
+    { key = "mystic", name = "ESS_T_MYSTIC", lesser = 11134, greater = 11135, ratio = 3, dir = "both" },
+    { key = "nether", name = "ESS_T_NETHER", lesser = 11174, greater = 11175, ratio = 3, dir = "both" },
+    { key = "eternal", name = "ESS_T_ETERNAL", lesser = 16202, greater = 16203, ratio = 3, dir = "both" },
 }
--- itemID -> palier et unites (1 inferieure, 3 pour une superieure)
+-- paires personnalisees : au plus MAX_CUSTOM, rapport de RATIO_MIN a
+-- RATIO_MAX, sens "both" / "up" (combiner seulement) / "down" (separer)
+local TL = { MAX_CUSTOM = 20, RATIO_MIN = 2, RATIO_MAX = 20, NAME_MAX = 40, PANEL_ROWS = 6, PANEL_TRACK = 10,
+             DIRS = { both = true, up = true, down = true } }
+-- itemID -> palier et unites (1 inferieure, N pour une superieure) ; des
+-- paliers SUIVIS seulement (activeTiers les reconstruit)
 local ESS = {}
 local TIER_IDX = {}         -- cle du palier -> rang (tri des tableaux)
-for i, t in ipairs(TIERS) do
-    ESS[t.lesser] = { t = t, u = 1 }
-    ESS[t.greater] = { t = t, u = 3 }
-    TIER_IDX[t.key] = i
-end
+
+local version = 1           -- change avec les donnees (prix, reglages, paliers) : vues a redessiner
+local function bump() version = version + 1 end
 
 local function opts()
     local db = AH.DB()
@@ -113,10 +137,87 @@ local function opts()
     -- tri des tableaux de la page (ajouts : sortCol, sortDesc)
     if type(o.swapSort) ~= "table" then o.swapSort = {} end
     if type(o.trackSort) ~= "table" then o.trackSort = {} end
+    -- paliers decoches (cle -> true) et paires perso (ajouts du 07/12)
+    if type(o.off) ~= "table" then o.off = {} end
+    if type(o.custom) ~= "table" then o.custom = {} end
     return o
 end
 
-local function tierName(t) return L[t.name] end
+-- une paire perso lisible -> palier (sinon nil) ; l entree sauvegardee
+-- n est jamais modifiee ici
+local function readCustom(c)
+    if type(c) ~= "table" then return nil end
+    local l, g = num(c.lesser), num(c.greater)
+    if not (l and g) or l < 1 or g < 1 or l % 1 ~= 0 or g % 1 ~= 0 or l == g then return nil end
+    local k = num(c.ratio) or 3
+    k = math.max(TL.RATIO_MIN, math.min(TL.RATIO_MAX, math.floor(k)))
+    local name = AH.str(c.name)
+    if name then
+        name = strtrim(name)
+        if name == "" then name = nil end
+    end
+    return { key = "c" .. l .. "_" .. g, lesser = l, greater = g, ratio = k,
+             dir = TL.DIRS[c.dir] and c.dir or "both", label = name, custom = true }
+end
+
+-- signature des reglages des paliers : reconstruits si elle change
+local function tierSig(o)
+    if not o then return "-" end
+    local parts = { tostring(o) }
+    for _, t in ipairs(TIERS) do parts[#parts + 1] = o.off[t.key] and "0" or "1" end
+    for _, c in ipairs(o.custom) do
+        if type(c) == "table" then
+            parts[#parts + 1] = tostring(c.lesser) .. ":" .. tostring(c.greater) .. ":" .. tostring(c.ratio)
+                .. ":" .. tostring(c.dir) .. ":" .. tostring(c.name)
+        else
+            parts[#parts + 1] = "?"
+        end
+    end
+    return table.concat(parts, "|")
+end
+
+-- paliers suivis : essences cochees, puis paires perso lisibles dont aucun
+-- objet n est deja pris (essences comprises, meme decochees) ; ESS et
+-- TIER_IDX suivent ; un changement refait le calcul (bump)
+local function activeTiers()
+    local o = opts()
+    local sig = tierSig(o)
+    if sig == TL.sig then return TL.active end
+    local list, ess, idx, taken = {}, {}, {}, {}
+    for _, t in ipairs(TIERS) do
+        taken[t.lesser], taken[t.greater] = true, true
+        if not (o and o.off[t.key]) then list[#list + 1] = t end
+    end
+    for _, c in ipairs(o and o.custom or {}) do
+        local t = readCustom(c)
+        if t and not taken[t.lesser] and not taken[t.greater] then
+            taken[t.lesser], taken[t.greater] = true, true
+            list[#list + 1] = t
+        end
+    end
+    for i, t in ipairs(list) do
+        ess[t.lesser] = { t = t, u = 1 }
+        ess[t.greater] = { t = t, u = t.ratio, g = true }
+        idx[t.key] = i
+    end
+    TL.sig, TL.active, ESS, TIER_IDX = sig, list, ess, idx
+    bump()
+    return list
+end
+
+-- un rapport autre que 3 parmi les paliers suivis (en-tete « N inf »,
+-- unite du suivi)
+local function mixedRatios()
+    for _, t in ipairs(activeTiers()) do
+        if t.ratio ~= 3 then return true end
+    end
+    return false
+end
+
+local function tierName(t)
+    if t.custom then return t.label or AH.ItemLabel(t.greater) end
+    return L[t.name]
+end
 
 ---------------------------------------------------------------------------
 -- Calcul
@@ -161,7 +262,9 @@ end
 -- un palier : { t, vl, vg (valeurs HV), sellL, sellG (prix de vente), age,
 -- old, form ("greater" / "lesser" : forme a vendre), formGain (par
 -- superieure), dir ("up" combiner, "down" separer, nil), n (superieures),
--- nBuy, nSell, buyID, sellID, cost, gain, income, roi, est }
+-- nBuy, nSell, buyID, sellID, cost, gain, income, roi, est }. Rapport k
+-- du palier (3 pour les essences) ; un sens interdit (t.dir) n est pas
+-- essaye
 local function evaluate(t, o)
     local vl = ns.AHValues and ns.AHValues(t.lesser)
     local vg = ns.AHValues and ns.AHValues(t.greater)
@@ -171,16 +274,18 @@ local function evaluate(t, o)
     r.age = math.max(vl.age or 0, vg.age or 0)
     r.old = r.age > o.fresh * 60
     if not (r.sellL and r.sellG) then return r end
-    r.form = r.sellG >= 3 * r.sellL and "greater" or "lesser"
-    r.formGain = math.abs(r.sellG - 3 * r.sellL) * CUT
+    local k, dir = t.ratio or 3, t.dir or "both"
+    r.form = r.sellG >= k * r.sellL and "greater" or "lesser"
+    r.formGain = math.abs(r.sellG - k * r.sellL) * CUT
     local margin = 1 + math.max(0, o.margin) / 100
     local max = math.max(1, math.min(MAX_CAP, math.floor(o.max)))
-    local n, cost, gain, est = walk(t.lesser, 3, r.sellG * CUT, margin, max)
+    local n, cost, gain, est = 0, 0, 0, false
+    if dir ~= "down" then n, cost, gain, est = walk(t.lesser, k, r.sellG * CUT, margin, max) end
     if n > 0 then
-        r.dir, r.buyID, r.sellID, r.nBuy, r.nSell = "up", t.lesser, t.greater, 3 * n, n
-    else
-        n, cost, gain, est = walk(t.greater, 1, 3 * r.sellL * CUT, margin, max)
-        if n > 0 then r.dir, r.buyID, r.sellID, r.nBuy, r.nSell = "down", t.greater, t.lesser, n, 3 * n end
+        r.dir, r.buyID, r.sellID, r.nBuy, r.nSell = "up", t.lesser, t.greater, k * n, n
+    elseif dir ~= "up" then
+        n, cost, gain, est = walk(t.greater, 1, k * r.sellL * CUT, margin, max)
+        if n > 0 then r.dir, r.buyID, r.sellID, r.nBuy, r.nSell = "down", t.greater, t.lesser, n, k * n end
     end
     if r.dir then
         r.n, r.cost, r.gain, r.est = n, cost, gain, est
@@ -190,10 +295,10 @@ local function evaluate(t, o)
     return r
 end
 
--- les cinq paliers ; nombre de swaps rentables (prix recents) et leur gain
+-- les paliers suivis ; nombre de swaps rentables (prix recents) et leur gain
 local function evaluateAll(o)
     local list, n, sum, best = {}, 0, 0, nil
-    for i, t in ipairs(TIERS) do
+    for i, t in ipairs(activeTiers()) do
         local r = evaluate(t, o)
         r.i = i                 -- rang du palier (tri de la page)
         list[i] = r
@@ -239,6 +344,7 @@ end
 -- encheres d essences en cours (onglet Mes encheres : lu HV ouvert)
 local function posted()
     local out = {}
+    activeTiers()
     if not AH.MineGroups then return out end
     local ok, groups = pcall(AH.MineGroups)
     if not ok or type(groups) ~= "table" then return out end
@@ -271,6 +377,7 @@ end
 -- noms des essences (les ventes ne donnent que le nom)
 local function namesIndex()
     local m = {}
+    activeTiers()
     for id in pairs(ESS) do
         local n = ns.ItemName(id)
         if n then m[n] = id else AH.ItemLabel(id) end
@@ -284,8 +391,9 @@ local SUMS = { "buyU", "buyC", "saleU", "saleNet", "profit", "stockU", "stockC",
 local function track(since)
     local r = AH.Ledger and AH.Ledger()
     local idx = namesIndex()
+    local tiers = activeTiers()
     local by, ops = {}, {}
-    for _, t in ipairs(TIERS) do
+    for _, t in ipairs(tiers) do
         by[t.key] = { t = t, buyU = 0, buyC = 0, saleU = 0, saleNet = 0, expired = 0, bq = { 0, 0 }, sq = { 0, 0 } }
     end
     for _, tx in ipairs(r and r.tx or {}) do
@@ -295,7 +403,7 @@ local function track(since)
             if e then
                 local s = by[e.t.key]
                 local q = math.max(1, num(tx.q) or 1)
-                local form = e.u == 3 and 2 or 1
+                local form = e.g and 2 or 1
                 if tx.k == "buy" then
                     s.buyU, s.buyC = s.buyU + q * e.u, s.buyC + (num(tx.p) or 0)
                     s.bq[form] = s.bq[form] + q
@@ -311,7 +419,7 @@ local function track(since)
     end
     local list, total = {}, {}
     for _, k in ipairs(SUMS) do total[k] = 0 end
-    for _, t in ipairs(TIERS) do
+    for _, t in ipairs(tiers) do
         local s = by[t.key]
         s.costU = s.buyU > 0 and s.buyC / s.buyU or nil
         s.saleUnit = s.saleU > 0 and s.saleNet / s.saleU or nil
@@ -449,6 +557,11 @@ local function tierInfo(r, detail)
     end
     itemLine(t.lesser, r.vl)
     itemLine(t.greater, r.vg)
+    -- paire perso (ou rapport autre que 3) : le rapport et le sens permis
+    if t.custom or t.ratio ~= 3 or t.dir ~= "both" then
+        local only = (t.dir == "up" and L.ESS_ONLY_UP) or (t.dir == "down" and L.ESS_ONLY_DOWN) or nil
+        add(string.format(L.ESS_TIP_RATIO, t.ratio) .. (only and (" · " .. only) or ""), SOFT)
+    end
     if r.sellL and r.sellG then
         add(string.format(L.ESS_TIP_SELL, M(r.sellL), M(r.sellG)), SOFT)
         if r.dir then
@@ -458,7 +571,11 @@ local function tierInfo(r, detail)
             if r.est then add(L.ESS_TIP_EST, WARN) end
         else
             add(string.format(L.ESS_TIP_NONE, margin), SOFT)
-            if r.form then add(string.format(r.form == "greater" and L.ESS_FORM_G or L.ESS_FORM_L, M(r.formGain)), SOFT) end
+            -- forme a vendre : pas si elle demande un sens interdit
+            local forbid = r.form == "greater" and "down" or "up"
+            if r.form and t.dir ~= forbid then
+                add(string.format(r.form == "greater" and L.ESS_FORM_G or L.ESS_FORM_L, M(r.formGain)), SOFT)
+            end
         end
     end
     if r.age then
@@ -470,6 +587,14 @@ local function tierInfo(r, detail)
     local pl, pg = postedCounts(t)
     if pl + pg > 0 then add(string.format(L.ESS_TIP_POSTED, pl, pg), GOLDEN) end
     return out
+end
+
+-- ce que vaut une unite : 1 inferieure ; 1 superieure = rapport du palier
+-- (t), ou, pour un total, 3 sauf si un palier suivi a un autre rapport
+local function unitText(t)
+    if t and t.ratio ~= 3 then return string.format(L.ESS_TT_UNIT_N, t.ratio) end
+    if not t and mixedRatios() then return L.ESS_TT_UNIT_MIX end
+    return L.ESS_TT_UNIT
 end
 
 -- bilan d un palier (ou du total) sur la periode : { texte, couleur }
@@ -490,7 +615,7 @@ local function trackInfo(s)
     if s.stockU > 0 then add(string.format(L.ESS_TT_STOCK, s.stockU, M(s.stockC)), GOLDEN) end
     if s.extraU > 0 then add(string.format(L.ESS_TT_EXTRA, s.extraU, M(s.extraNet)), SOFT) end
     if s.expired > 0 then add(string.format(L.ESS_TT_EXPIRED, s.expired), WARN) end
-    add(L.ESS_TT_UNIT, DIM)
+    add(unitText(s.t), DIM)
     return out
 end
 
@@ -524,8 +649,6 @@ end
 ---------------------------------------------------------------------------
 
 local views = {}
-local version = 1           -- change avec les donnees (prix, reglages) : vues a redessiner
-local function bump() version = version + 1 end
 
 -- evaluation partagee (page, badge, sous-entrees, Accueil, panneau) :
 -- refaite si les prix ou les reglages changent (version), sinon quand un
@@ -545,6 +668,7 @@ end
 local function evalCached()
     local o = opts()
     if not o then return nil end
+    activeTiers()           -- paliers changes : version changee, calcul refait
     local now = GetTime()
     if cache.ver ~= version or not cache.due or now >= cache.due then
         cache.list, cache.n, cache.sum, cache.best = evaluateAll(o)
@@ -654,7 +778,7 @@ local function fillTierRow(row, r, i)
         row.action:SetText("|cffff9a40" .. L.ESS_NOPRICE .. "|r")
         return
     end
-    local prices = string.format(L.ESS_PRICES, M(3 * r.vl.min), M(r.vg.min))
+    local prices = string.format(L.ESS_PRICES, t.ratio, M(t.ratio * r.vl.min), M(r.vg.min))
     if r.old then prices = prices .. "  |cffff9a40" .. ns.FormatAgo(time() - r.age) .. "|r" end
     row.prices:SetText(prices)
     if r.dir then
@@ -664,7 +788,8 @@ local function fillTierRow(row, r, i)
         row.action:SetText("|cff" .. col .. string.format(fmt, r.nBuy, M(r.cost), r.nSell) .. "|r")
     else
         row.right:SetText("|cff9d9d9d" .. L.ESS_NONE .. "|r")
-        if r.form then
+        -- forme a vendre : pas si elle demande un sens interdit
+        if r.form and t.dir ~= (r.form == "greater" and "down" or "up") then
             local fmt = r.form == "greater" and L.ESS_FORM_G or L.ESS_FORM_L
             row.action:SetText(string.format(fmt, M(r.formGain)))
         else
@@ -682,6 +807,96 @@ end
 
 local KIND = { sale = { "BOOK_K_SALE", GOOD_RRGGBB }, buy = { "BOOK_K_BUY", "ff9060" }, expired = { "BOOK_K_EXPIRED", "9d9d9d" },
                cancel = { "BOOK_K_CANCEL", "9d9d9d" } }
+
+-- ligne de palier du panneau : les cinq de depart, puis a la demande
+-- (paires perso), TL.PANEL_ROWS au plus
+local function panelRow(v, i)
+    local row = v.rows[i]
+    if row then return row end
+    row = makeTierRow(v.sw)
+    row:SetPoint("TOPLEFT", v.sw, "TOPLEFT", PAD - 2, -54 - (i - 1) * ROW_H)
+    row:SetPoint("RIGHT", v.sw, "RIGHT", -PAD + 2, 0)
+    v.rows[i] = row
+    return row
+end
+
+-- ligne du suivi du panneau : un palier, ou le total (police doree)
+local function makeTrackRow(tr, labW, colW, total)
+    local row = CreateFrame("Frame", nil, tr)
+    row:SetHeight(15)
+    row:EnableMouse(true)
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    row.label = AH.Text(row, total and "GameFontNormalSmall" or "GameFontHighlightSmall", "LEFT")
+    row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.label:SetWidth(labW)
+    row.cells = {}
+    for c = 1, 3 do
+        local fs = AH.Text(row, "GameFontHighlightSmall", "RIGHT")
+        fs:SetPoint("LEFT", row, "LEFT", labW + (c - 1) * colW, 0)
+        fs:SetWidth(colW)
+        row.cells[c] = fs
+    end
+    row:SetScript("OnEnter", trackRowTip)
+    row:SetScript("OnLeave", function() ns.HideTooltip() end)
+    return row
+end
+
+-- intertitre du suivi (texte et filet d AH.Header) replace a y
+local function headerAt(h, tr, y)
+    h.fs:ClearAllPoints()
+    h.fs:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
+    if h.line then
+        h.line:ClearAllPoints()
+        h.line:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y - 16)
+        h.line:SetPoint("TOPRIGHT", tr, "TOPRIGHT", -PAD, y - 16)
+    end
+end
+
+-- suivi du panneau pour n paliers : leurs lignes, le total, puis le
+-- stock, les encheres en cours et les operations, a la suite (memes
+-- positions qu avant pour les cinq paliers)
+local function placeTrack(v, n)
+    if v.placedN == n then return end
+    v.placedN = n
+    local tr = v.tr
+    local function at(f, y)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
+        f:SetPoint("RIGHT", tr, "RIGHT", -PAD, 0)
+    end
+    local y = -46
+    for i = 1, n do
+        local row = v.trows[i] or makeTrackRow(tr, v.labW, v.colW, false)
+        v.trows[i] = row
+        at(row, y)
+        row:Show()
+        y = y - 15
+    end
+    for i = n + 1, #v.trows do
+        v.trows[i]:Hide()
+        v.trows[i].s = nil
+    end
+    y = y - 3
+    at(v.ttotal, y)
+    y = y - 19
+    at(v.stock, y)
+    y = y - 20
+    headerAt(v.hPosted, tr, y)
+    y = y - 22
+    for _, fs in ipairs(v.posted) do
+        at(fs, y)
+        y = y - 14
+    end
+    y = y - 6
+    headerAt(v.hLast, tr, y)
+    y = y - 22
+    v.list:ClearAllPoints()
+    v.list:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
+    v.list:SetPoint("BOTTOMRIGHT", tr, "BOTTOMRIGHT", -PAD, 8)
+    at(v.empty, y)
+end
 
 local function buildView(page, w, top)
     local v = { page = page, w = w }
@@ -721,16 +936,11 @@ local function buildView(page, w, top)
         end),
     }
     v.rows = {}
-    for i = 1, #TIERS do
-        local row = makeTierRow(sw)
-        row:SetPoint("TOPLEFT", sw, "TOPLEFT", PAD - 2, -54 - (i - 1) * ROW_H)
-        row:SetPoint("RIGHT", sw, "RIGHT", -PAD + 2, 0)
-        v.rows[i] = row
-    end
+    for i = 1, #TIERS do panelRow(v, i) end
     v.hint = AH.Text(sw, "GameFontDisableSmall", "LEFT")
     v.hint:SetPoint("TOPLEFT", sw, "TOPLEFT", PAD, -58 - #TIERS * ROW_H)
     v.hint:SetPoint("RIGHT", sw, "RIGHT", -PAD, 0)
-    v.hint:SetHeight(40)
+    v.hint:SetHeight(52)
     v.hint:SetWordWrap(true)
     v.hint:SetJustifyV("TOP")
     v.hint:SetText(L.ESS_HINT)
@@ -753,64 +963,29 @@ local function buildView(page, w, top)
         b.days = d
         v.periods[i] = b
     end
-    local y = -30
     local labW = 74
     local colW = math.floor((w - PAD * 2 - labW) / 3)
+    v.labW, v.colW = labW, colW
     local heads = { L.ESS_COL_BUY, L.ESS_COL_SALE, L.ESS_COL_PROFIT }
     local h0 = AH.Text(tr, "GameFontNormalSmall", "LEFT")
-    h0:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
+    h0:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, -30)
     h0:SetText(L.ESS_COL_TIER)
     for c = 1, 3 do
         local fs = AH.Text(tr, "GameFontNormalSmall", "RIGHT")
-        fs:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD + labW + (c - 1) * colW, y)
+        fs:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD + labW + (c - 1) * colW, -30)
         fs:SetWidth(colW)
         fs:SetText(heads[c])
     end
-    y = y - 16
+    -- lignes des paliers (placeTrack les cree et les place), total
     v.trows = {}
-    for i = 1, #TIERS + 1 do
-        local row = CreateFrame("Frame", nil, tr)
-        row:SetHeight(15)
-        row:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
-        row:SetPoint("RIGHT", tr, "RIGHT", -PAD, 0)
-        row:EnableMouse(true)
-        local hl = row:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
-        row.label = AH.Text(row, i > #TIERS and "GameFontNormalSmall" or "GameFontHighlightSmall", "LEFT")
-        row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
-        row.label:SetWidth(labW)
-        row.cells = {}
-        for c = 1, 3 do
-            local fs = AH.Text(row, "GameFontHighlightSmall", "RIGHT")
-            fs:SetPoint("LEFT", row, "LEFT", labW + (c - 1) * colW, 0)
-            fs:SetWidth(colW)
-            row.cells[c] = fs
-        end
-        row:SetScript("OnEnter", trackRowTip)
-        row:SetScript("OnLeave", function() ns.HideTooltip() end)
-        v.trows[i] = row
-        y = y - 15
-        if i == #TIERS then y = y - 3 end
-    end
-    y = y - 4
+    v.ttotal = makeTrackRow(tr, labW, colW, true)
     v.stock = AH.Text(tr, "GameFontDisableSmall", "LEFT")
-    v.stock:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
-    v.stock:SetPoint("RIGHT", tr, "RIGHT", -PAD, 0)
-    y = y - 20
-    AH.Header(tr, L.ESS_SEC_POSTED, y)
-    y = y - 22
+    local hfs, hline = AH.Header(tr, L.ESS_SEC_POSTED, -163)
+    v.hPosted = { fs = hfs, line = hline }
     v.posted = {}
-    for i = 1, 4 do
-        local fs = AH.Text(tr, "GameFontHighlightSmall", "LEFT")
-        fs:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
-        fs:SetPoint("RIGHT", tr, "RIGHT", -PAD, 0)
-        v.posted[i] = fs
-        y = y - 14
-    end
-    y = y - 6
-    AH.Header(tr, L.ESS_SEC_LAST, y)
-    y = y - 22
+    for i = 1, 4 do v.posted[i] = AH.Text(tr, "GameFontHighlightSmall", "LEFT") end
+    hfs, hline = AH.Header(tr, L.ESS_SEC_LAST, -247)
+    v.hLast = { fs = hfs, line = hline }
     v.list = AH.List(tr, 16, function(list)
         local row = CreateFrame("Frame", nil, list)
         row.when = AH.Text(row, "GameFontDisableSmall", "LEFT")
@@ -836,15 +1011,12 @@ local function buildView(page, w, top)
         if tx.k == "sale" then a = (tx.p or 0) - (tx.fee or 0) elseif tx.k == "buy" then a = -(tx.p or 0) end
         row.amount:SetText(a and signed(a) or "")
     end)
-    v.list:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
-    v.list:SetPoint("BOTTOMRIGHT", tr, "BOTTOMRIGHT", -PAD, 8)
     v.empty = AH.Text(tr, "GameFontDisableSmall", "LEFT")
-    v.empty:SetPoint("TOPLEFT", tr, "TOPLEFT", PAD, y)
-    v.empty:SetPoint("RIGHT", tr, "RIGHT", -PAD, 0)
     v.empty:SetHeight(44)
     v.empty:SetWordWrap(true)
     v.empty:SetJustifyV("TOP")
     v.empty:SetText(L.ESS_EMPTY)
+    placeTrack(v, #TIERS)
     views[#views + 1] = v
     return v
 end
@@ -853,10 +1025,31 @@ local function postedLine(g)
     return g.qty .. " × " .. AH.QualityHex(g.id) .. AH.ItemLabel(g.id) .. "|r " .. M(g.price) .. "  " .. postedStatus(g)
 end
 
+-- swaps du panneau : les paliers suivis, TL.PANEL_ROWS au plus (les autres :
+-- page Essences de l HV, dit l aide sous la derniere ligne)
 local function paintSwap(v)
     local list, n, sum = evalCached()
     if not list then return end
-    for i, r in ipairs(list) do fillTierRow(v.rows[i], r, i) end
+    local shown = math.min(#list, TL.PANEL_ROWS)
+    for i = 1, shown do
+        local row = panelRow(v, i)
+        fillTierRow(row, list[i], i)
+        row:Show()
+    end
+    for i = shown + 1, #v.rows do
+        v.rows[i]:Hide()
+        v.rows[i].r = nil
+    end
+    v.hint:ClearAllPoints()
+    v.hint:SetPoint("TOPLEFT", v.sw, "TOPLEFT", PAD, -58 - shown * ROW_H)
+    v.hint:SetPoint("RIGHT", v.sw, "RIGHT", -PAD, 0)
+    if #list == 0 then
+        v.hint:SetText(L.ESS_NO_TIERS)
+    elseif #list > shown then
+        v.hint:SetText(L.ESS_HINT .. " " .. string.format(L.ESS_PANEL_MORE, #list - shown))
+    else
+        v.hint:SetText(L.ESS_HINT)
+    end
     if n > 0 then
         v.summary:SetText(string.format(L.ESS_SUMMARY, n, M(sum)))
     else
@@ -867,11 +1060,15 @@ local function paintSwap(v)
     end
 end
 
+-- suivi du panneau : TL.PANEL_TRACK paliers au plus (le total les compte
+-- tous)
 local function paintTrack(v, o)
     for _, b in ipairs(v.periods) do paintTab(b, b.days == o.days) end
     local list, total, ops = track(time() - o.days * 86400)
-    for i, s in ipairs(list) do
-        local row = v.trows[i]
+    local shown = math.min(#list, TL.PANEL_TRACK)
+    placeTrack(v, shown)
+    for i = 1, shown do
+        local s, row = list[i], v.trows[i]
         row.s = s
         row.label:SetText(tierName(s.t))
         row.label:SetAlpha(s.active and 1 or 0.45)
@@ -879,7 +1076,7 @@ local function paintTrack(v, o)
         row.cells[2]:SetText(s.saleNet > 0 and M(s.saleNet) or "|cff9d9d9d—|r")
         row.cells[3]:SetText((s.buyU > 0 and s.saleU > 0) and signed(s.profit) or "|cff9d9d9d—|r")
     end
-    local trow = v.trows[#TIERS + 1]
+    local trow = v.ttotal
     trow.s = total
     trow.label:SetText(L.ESS_TOTAL)
     trow.cells[1]:SetText(M(total.buyC))
@@ -953,23 +1150,26 @@ end
 
 -- fil d achat d un swap : la forme a acheter, cherchee avec l autre (partie
 -- commune des noms) ; prix maxi = le dernier exemplaire de l echelle ;
--- revente par exemplaire achete (1/3 de sup, ou 3 inf) ; « Ensuite » : les
--- autres swaps rentables, relus a la demande
+-- revente par exemplaire achete (1/N de sup, ou N inf ; N = rapport du
+-- palier) ; « Ensuite » : les autres swaps rentables, relus a la demande
+-- (palier compare par sa cle : une paire perso est refaite quand les
+-- reglages changent)
 local feedOf
 
 local function nextFeeds(t)
     local out = {}
     for _, r in ipairs(goodSwaps((evalCached()))) do
-        if r.t ~= t then out[#out + 1] = feedOf(r) end
+        if r.t.key ~= t.key then out[#out + 1] = feedOf(r) end
     end
     return out
 end
 
 feedOf = function(r)
     local t, up = r.t, r.dir == "up"
+    local k = t.ratio or 3
     return {
         id = r.buyID, text = searchText(t), qty = r.nBuy, max = lastUnit(r.buyID, r.nBuy),
-        resale = up and r.sellG / 3 or 3 * r.sellL, cut = FEE, profit = r.gain,
+        resale = up and r.sellG / k or k * r.sellL, cut = FEE, profit = r.gain,
         label = string.format(L.ESS_FEED, tierName(t), dirWord(r), pct(r.roi)),
         source = "ess", page = "ess", sub = "swap",
         nextFn = function() return nextFeeds(t) end,
@@ -1015,6 +1215,7 @@ local function pageSubs()
     return {
         { key = "swap", label = L.ESS_VIEW_SWAP, badge = (n or 0) > 0 and tostring(n) or nil },
         { key = "track", label = L.ESS_VIEW_TRACK },
+        { key = "tiers", label = L.ESS_VIEW_TIERS },
     }
 end
 
@@ -1076,14 +1277,19 @@ local function qtyCell(r)
     return string.format(r.dir == "up" and L.ESS_QTY_L or L.ESS_QTY_G, r.nBuy)
 end
 
+-- colonne des inferieures : prix de N inferieures (N = rapport du palier,
+-- 3 pour les essences) ; titre « 3 inf », ou « N inf » si un palier suivi
+-- a un autre rapport (lesserTitle)
 local function swapCols()
+    P.colLesser = { key = "lesser", title = L.ESS_COL_LESSER, width = 72, align = "RIGHT",
+          headTip = L.ESS_COL_LESSER_TIP,
+          text = function(r) if r.vl then return M(r.t.ratio * r.vl.min), oldColor(r) end return DASH end,
+          sortKey = function(r) return r.vl and r.t.ratio * r.vl.min end }
     return {
         { key = "tier", title = L.ESS_COL_TIER, width = 0, min = 80,
           item = function(r) return r.t.greater end, text = function(r) return tierName(r.t) end,
           sortKey = function(r) return r.i end, firstDesc = false },
-        { key = "lesser", title = L.ESS_COL_LESSER, width = 72, align = "RIGHT",
-          text = function(r) if r.vl then return M(3 * r.vl.min), oldColor(r) end return DASH end,
-          sortKey = function(r) return r.vl and 3 * r.vl.min end },
+        P.colLesser,
         { key = "greater", title = L.ESS_COL_GREATER, width = 72, align = "RIGHT",
           text = function(r) if r.vg then return M(r.vg.min), oldColor(r) end return DASH end,
           sortKey = function(r) return r.vg and r.vg.min end },
@@ -1257,7 +1463,7 @@ local function buildSwap(page)
     local t = AH.Table(f, {
         rowH = SWAP_ROW_H, cols = swapCols(), sort = { col = "gain", desc = true }, store = o and o.swapSort,
         key = rowKey, onSelect = fillDetail, onClick = swapClick, onEnter = swapEnter,
-        dim = noPrice, foot = L.ESS_FOOT,
+        dim = noPrice, foot = L.ESS_FOOT, empty = L.ESS_NO_TIERS,
     })
     place(t, f, -SWAP_TOP, SWAP_TBL_H)
     P.tbl = t
@@ -1282,6 +1488,15 @@ local function refreshSwap()
         fillDetail((P.tbl:GetSelected()))
     end
     if P.want and P.tbl:Select(P.want) then P.want = nil end
+    -- titre de la colonne des inferieures : « 3 inf », ou « N inf » quand
+    -- un palier suivi a un autre rapport
+    local mixed = mixedRatios()
+    if P.mixed ~= mixed then
+        P.mixed = mixed
+        P.colLesser.title = mixed and L.ESS_COL_LESSER_N or L.ESS_COL_LESSER
+        local h = P.tbl.heads and P.tbl.heads[2]
+        if h and h.text then h.text:SetText(P.colLesser.title) end
+    end
     if n > 0 then
         P.summary:SetText(string.format(L.ESS_SUMMARY, n, M(sum)))
     else
@@ -1384,14 +1599,14 @@ local function totalTip() return P.total and joinInfo(trackInfo(P.total)) or nil
 -- pas (stock en unites, encheres expirees ou annulees, depot perdu)
 local function stockTip()
     local s = P.total
-    if not s then return L.ESS_TT_UNIT end
+    if not s then return unitText(nil) end
     local lines = {}
     if s.stockU > 0 then lines[#lines + 1] = { string.format(L.ESS_TT_STOCK, s.stockU, M(s.stockC)), GOLDEN } end
     if s.expired > 0 then lines[#lines + 1] = { string.format(L.ESS_TT_EXPIRED, s.expired), WARN } end
-    lines[#lines + 1] = { L.ESS_TT_UNIT, DIM }
+    lines[#lines + 1] = { unitText(nil), DIM }
     return joinInfo(lines)
 end
-local function unitTip() return L.ESS_TT_UNIT end
+local function unitTip() return unitText(nil) end
 local TILE_TIPS = { unitTip, unitTip, totalTip, stockTip }
 
 local function periodOptions()
@@ -1429,7 +1644,8 @@ end
 local function buildTrackTables(f)
     local o = opts()
     local tt = AH.Table(f, { rowH = 20, cols = trackCols(), sort = { col = "tier", desc = false },
-        store = o and o.trackSort, key = rowKey, autoSelect = false, dim = inactive, onEnter = trackEnter })
+        store = o and o.trackSort, key = rowKey, autoSelect = false, dim = inactive, onEnter = trackEnter,
+        empty = L.ESS_NO_TIERS })
     place(tt, f, -TRACK_TOP, TRACK_TBL_H)
     P.ttbl = tt
     place(AH.Section(f, L.ESS_SEC_POSTED), f, -(POSTED_TOP - 22), 18)
@@ -1480,6 +1696,433 @@ local function refreshTrack()
 end
 
 ---------------------------------------------------------------------------
+-- Page : vue Paliers (essences suivies, paires personnalisees)
+---------------------------------------------------------------------------
+
+-- 3e sous-entree plutot qu une section des Swaps : la vue Swaps est pleine
+-- (compteurs, cases, tableau, bandeau) et ces choix changent rarement.
+-- Essences : une case chacune (cochee = suivie). Paires perso : tableau
+-- dans l ordre de la sauvegarde (la 1re paire qui prend un objet gagne ;
+-- ligne grisee = gardee mais pas suivie, raison en infobulle), puis
+-- l editeur : deux cases d objet (objet lache du curseur, ou ID, nom, lien
+-- colle dans le champ), rapport, sens, nom. Le Maj-clic d un objet ne
+-- remplit pas nos champs : le jeu n insere un lien que dans les siens, et
+-- un crochet sur ChatFrameUtil.InsertLink serait du taint.
+local PT = { CHECK_W = 204, CHECK_Y = { -58, -82 }, TBL_Y = 122, TBL_H = 20 + 4 * SWAP_ROW_H + 2,
+             ED_Y = 252, ITEM_W = 270, HALF = 307, ids = {}, slots = {}, fields = {}, ratio = 3, dir = "both" }
+
+function PT.dirText(d)
+    if d == "up" then return L.ESS_ONLY_UP elseif d == "down" then return L.ESS_ONLY_DOWN end
+    return L.ESS_BOTH
+end
+
+function PT.dirOptions()
+    return { { value = "both", text = L.ESS_BOTH }, { value = "up", text = L.ESS_ONLY_UP },
+             { value = "down", text = L.ESS_ONLY_DOWN } }
+end
+
+-- ID d un lien (colle) ou d un nombre tape, sans rien chercher (saisie)
+function PT.quick(text)
+    text = AH.str(text)
+    if not text then return nil end
+    local id = tonumber(text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$"))
+    if id and id >= 1 and id % 1 == 0 then return id end
+end
+
+-- texte d un champ -> ID : lien, nombre, ou nom (comme les listes d achats)
+function PT.resolve(text)
+    local id = PT.quick(text)
+    if id then return id end
+    if AH.ShopResolve and AH.str(text) then
+        local okR, rid = pcall(AH.ShopResolve, text)
+        rid = okR and num(rid)
+        if rid and rid >= 1 and rid % 1 == 0 then return rid end
+    end
+end
+
+-- objet connu du jeu (donnees immediates), ou deja nomme
+function PT.known(id)
+    local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not fn then return true end
+    local okI, iid = pcall(fn, id)
+    return not okI or iid ~= nil or (ns.ItemName and ns.ItemName(id)) ~= nil
+end
+
+function PT.say(text, bad)
+    local c = bad and ((AH.TINT and AH.TINT.bad) or { 1, 0.4, 0.4 }) or GOOD_RGB
+    PT.status:SetText(text or "")
+    PT.status:SetTextColor(c[1], c[2], c[3])
+end
+
+-- icone d une case d objet (nil : vide)
+function PT.icon(which, id)
+    local ic = PT.slots[which].icon
+    local tex = id and ns.ItemIcon and ns.ItemIcon(id)
+    if tex then
+        ic:SetTexture(tex)
+        ic:Show()
+    else
+        ic:Hide()
+    end
+    if which == "g" then PT.name:SetHint(id and AH.ItemLabel(id) or L.ESS_NAME_HINT) end
+end
+
+-- objet choisi (lache, Entree, ligne chargee) : case, champ (son nom)
+function PT.setItem(which, id)
+    PT.ids[which] = id
+    PT.icon(which, id)
+    PT.fields[which]:SetValue(id and AH.ItemLabel(id) or "")
+end
+
+-- saisie dans un champ : l objet sera relu a l enregistrement
+function PT.typed(which, text, user)
+    if not user then return end
+    PT.ids[which] = nil
+    PT.icon(which, PT.quick(text))
+end
+
+function PT.entered(which, text)
+    local id = PT.resolve(text)
+    if id then
+        PT.setItem(which, id)
+    elseif strtrim(text or "") ~= "" then
+        PT.say(string.format(L.ESS_ERR_ITEM, strtrim(text)), true)
+    end
+end
+
+-- objet tenu par le curseur, lache sur une case ou un champ
+function PT.take(which)
+    if not GetCursorInfo then return false end
+    local okC, kind, id = pcall(GetCursorInfo)
+    if not (okC and kind == "item" and num(id)) then return false end
+    if ClearCursor then pcall(ClearCursor) end
+    PT.setItem(which, id)
+    return true
+end
+
+function PT.slotDrop(self) PT.take(self.which) end
+
+-- clic gauche : lache l objet du curseur (sinon le champ prend la main) ;
+-- clic droit : vide la case
+function PT.slotClick(self, button)
+    if button == "RightButton" then
+        PT.setItem(self.which, nil)
+    elseif not PT.take(self.which) then
+        PT.fields[self.which]:SetFocus()
+    end
+end
+
+function PT.slotEnter(self)
+    local id = PT.ids[self.which]
+    if id then
+        AH.ItemTip(self, id, { { L.ESS_SLOT_TIP, 0.7, 0.7, 0.7 } })
+    else
+        linesTip(self, self.which == "l" and L.ESS_L_SMALL or L.ESS_L_BIG, {}, L.ESS_SLOT_TIP)
+    end
+end
+
+function PT.slotLeave() ns.HideTooltip() end
+
+function PT.slot(f, which, x, y)
+    local b = CreateFrame("Button", nil, f)
+    b:SetSize(22, 22)
+    b:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+    AH.Box(b)
+    local ic = b:CreateTexture(nil, "ARTWORK")
+    ic:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    ic:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    ic:Hide()
+    b.icon, b.which = ic, which
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnReceiveDrag", PT.slotDrop)
+    b:SetScript("OnClick", PT.slotClick)
+    b:SetScript("OnEnter", PT.slotEnter)
+    b:SetScript("OnLeave", PT.slotLeave)
+    return b
+end
+
+-- objet deja pris -> message : essence (meme decochee), ou une autre paire
+-- perso (skip : la paire modifiee)
+function PT.conflict(l, g, skip)
+    local o = opts()
+    for _, id in ipairs({ l, g }) do
+        for _, t in ipairs(TIERS) do
+            if id == t.lesser or id == t.greater then
+                return string.format(L.ESS_ERR_BUILTIN, AH.ItemLabel(id), L[t.name])
+            end
+        end
+        for i, c in ipairs(o and o.custom or {}) do
+            local t = i ~= skip and readCustom(c)
+            if t and (id == t.lesser or id == t.greater) then
+                return string.format(L.ESS_ERR_TAKEN, AH.ItemLabel(id), tierName(t))
+            end
+        end
+    end
+end
+
+-- lignes du tableau, dans l ordre sauve ; meme regle que activeTiers :
+-- illisible, ou objet deja pris (essence, paire plus haut) = pas suivie
+function PT.rows()
+    local o = opts()
+    local out, taken = {}, {}
+    for _, t in ipairs(TIERS) do
+        local by = { L.ESS_ERR_BUILTIN, L[t.name] }
+        taken[t.lesser], taken[t.greater] = by, by
+    end
+    for i, c in ipairs(o and o.custom or {}) do
+        local t, why = readCustom(c), nil
+        if not t then
+            why = L.ESS_BAD_ENTRY
+        else
+            local id = (taken[t.lesser] and t.lesser) or (taken[t.greater] and t.greater)
+            if id then
+                why = string.format(taken[id][1], AH.ItemLabel(id), taken[id][2])
+            else
+                local by = { L.ESS_ERR_TAKEN, tierName(t) }
+                taken[t.lesser], taken[t.greater] = by, by
+            end
+        end
+        out[#out + 1] = { i = i, c = c, t = t, active = why == nil, why = why }
+    end
+    return out
+end
+
+function PT.rowKey(r) return r.i end
+function PT.inactive(r) return not r.active end
+
+function PT.cols()
+    return {
+        { key = "pair", title = L.ESS_COL_PAIR, min = 120, item = function(r) return r.t and r.t.greater end,
+          text = function(r) if r.t then return tierName(r.t) end return L.ESS_BAD_ENTRY end },
+        { key = "small", title = L.ESS_COL_SMALL, width = 170, item = function(r) return r.t and r.t.lesser end },
+        { key = "ratio", title = L.ESS_COL_RATIO, width = 64, align = "RIGHT",
+          text = function(r) if r.t then return string.format(L.ESS_RATIO_FMT, r.t.ratio) end return DASH end },
+        { key = "dir", title = L.ESS_L_DIR, width = 120,
+          text = function(r) if r.t then return PT.dirText(r.t.dir) end return DASH end },
+    }
+end
+
+function PT.rowEnter(rowFrame, r)
+    if not r then return end
+    local lines = {}
+    if r.t then
+        lines[1] = { AH.ItemLabel(r.t.lesser) .. " → " .. AH.ItemLabel(r.t.greater), LIGHT }
+        lines[2] = { string.format(L.ESS_TIP_RATIO, r.t.ratio) .. " · " .. PT.dirText(r.t.dir), SOFT }
+    end
+    if r.why then lines[#lines + 1] = { r.why, WARN } end
+    linesTip(rowFrame, r.t and tierName(r.t) or L.ESS_BAD_ENTRY, lines, L.ESS_ROW_TIP)
+end
+
+-- editeur : titre de section, boutons, compteur et liste a jour
+function PT.paintEditor()
+    local r = PT.edit and PT.list and PT.list[PT.edit]
+    if PT.edit and r then
+        PT.sec:SetText(string.format(L.ESS_SEC_EDIT, r.t and tierName(r.t) or L.ESS_BAD_ENTRY))
+    else
+        PT.sec:SetText(L.ESS_SEC_ADD)
+    end
+    PT.saveBtn:SetText(PT.edit and L.ESS_BTN_SAVE or L.ESS_BTN_ADD)
+    PT.del:SetEnabled(PT.edit ~= nil)
+    PT.step:Refresh()
+    PT.sel:Refresh()
+end
+
+-- liste relue ; deselect : plus de ligne choisie (nouvelle paire)
+function PT.fill(deselect)
+    activeTiers()
+    PT.sig = TL.sig
+    PT.list = PT.rows()
+    PT.busy = true
+    if deselect then PT.tbl:SetData({}) end
+    PT.tbl:SetData(PT.list)
+    PT.busy = false
+end
+
+function PT.new()
+    PT.edit, PT.ratio, PT.dir = nil, 3, "both"
+    PT.setItem("l", nil)
+    PT.setItem("g", nil)
+    PT.name:SetValue("")
+    PT.say("")
+    PT.fill(true)
+    PT.paintEditor()
+end
+
+-- ligne choisie : dans l editeur (pas si c est deja elle : saisie gardee)
+function PT.load(r)
+    if PT.busy or not r or r.i == PT.edit then return end
+    local t, c = r.t, r.c
+    PT.edit = r.i
+    PT.ratio, PT.dir = t and t.ratio or 3, t and t.dir or "both"
+    PT.setItem("l", t and t.lesser or (type(c) == "table" and PT.quick(tostring(c.lesser))) or nil)
+    PT.setItem("g", t and t.greater or (type(c) == "table" and PT.quick(tostring(c.greater))) or nil)
+    PT.name:SetValue(t and t.label or "")
+    PT.say("")
+    PT.paintEditor()
+end
+
+-- Ajouter / Enregistrer : deux objets connus, differents, pas deja suivis
+function PT.save()
+    local o = opts()
+    if not o then return end
+    local ids, err = {}, nil
+    for _, w in ipairs({ "l", "g" }) do
+        local text = strtrim(PT.fields[w]:GetValue() or "")
+        local id = PT.ids[w] or PT.resolve(text)
+        if not err and not id then
+            err = text == "" and L.ESS_ERR_BOTH or string.format(L.ESS_ERR_ITEM, text)
+        elseif not err and not PT.known(id) then
+            err = string.format(L.ESS_ERR_ITEM, text ~= "" and text or tostring(id))
+        end
+        ids[w] = id
+    end
+    if not err and ids.l == ids.g then err = L.ESS_ERR_SAME end
+    err = err or PT.conflict(ids.l, ids.g, PT.edit)
+    if not err and not PT.edit and #o.custom >= TL.MAX_CUSTOM then err = string.format(L.ESS_ERR_FULL, TL.MAX_CUSTOM) end
+    if err then
+        PT.say(err, true)
+        return
+    end
+    local name = strtrim(PT.name:GetValue() or "")
+    local entry = { lesser = ids.l, greater = ids.g, ratio = PT.ratio, dir = PT.dir, name = name ~= "" and name or nil }
+    local fmt = L.ESS_ADDED
+    if PT.edit and o.custom[PT.edit] then
+        o.custom[PT.edit], fmt = entry, L.ESS_SAVED
+    else
+        o.custom[#o.custom + 1] = entry
+    end
+    changed()
+    PT.new()
+    PT.say(string.format(fmt, tierName(readCustom(entry))))
+end
+
+function PT.delete()
+    local o = opts()
+    local i = PT.edit
+    if not (o and i and o.custom[i] ~= nil) then return end
+    local t = readCustom(o.custom[i])
+    table.remove(o.custom, i)
+    changed()
+    PT.new()
+    PT.say(string.format(L.ESS_DELETED, t and tierName(t) or L.ESS_BAD_ENTRY))
+end
+
+-- case d une essence : decochee = ni swaps, ni suivi, ni annonce, ni infobulle
+function PT.check(f, t, i)
+    local c = ns.UI.Check(f, L[t.name], function(v)
+        local o = opts()
+        if not o then return end
+        o.off[t.key] = (not v) and true or nil
+        changed()
+    end)
+    local col, row = (i - 1) % 3, math.floor((i - 1) / 3) + 1
+    c:SetPoint("LEFT", f, "TOPLEFT", col * PT.CHECK_W - 5, PT.CHECK_Y[row])
+    c:HookScript("OnEnter", function(self)
+        linesTip(self, L[t.name], { { AH.ItemLabel(t.lesser), LIGHT }, { AH.ItemLabel(t.greater), LIGHT } }, L.ESS_CHECK_TIP)
+    end)
+    c:HookScript("OnLeave", PT.slotLeave)
+    c.key = t.key
+    return c
+end
+
+function PT.label(f, text, x1, x2, y)
+    local fs = AH.Label(f, text)
+    fs:SetPoint("TOPLEFT", f, "TOPLEFT", x1, y)
+    fs:SetPoint("TOPRIGHT", f, "TOPLEFT", x2, y)
+    return fs
+end
+
+function PT.getRatio() return PT.ratio end
+function PT.setRatio(v) PT.ratio = math.max(TL.RATIO_MIN, math.min(TL.RATIO_MAX, math.floor(v + 0.5))) end
+function PT.ratioFmt(v) return string.format(L.ESS_RATIO_FMT, math.floor(v + 0.5)) end
+function PT.getDir() return PT.dir end
+function PT.setDir(v) if TL.DIRS[v] then PT.dir = v end end
+function PT.after() PT.sel:Refresh() end
+
+-- editeur : objets (case + champ), rapport, sens, nom, boutons, etat, aide
+function PT.buildEditor(f)
+    local y = -PT.ED_Y
+    PT.sec = AH.Section(f, L.ESS_SEC_ADD)
+    place(PT.sec, f, y, 18)
+    PT.name = AH.Field(f, 284, L.ESS_NAME_HINT)
+    PT.name:SetMaxLetters(TL.NAME_MAX)
+    PT.name:SetPoint("TOPLEFT", f, "TOPLEFT", 322, y - 82)
+    for _, s in ipairs({ { "l", 0, L.ESS_L_SMALL }, { "g", PT.HALF, L.ESS_L_BIG } }) do
+        local which, x = s[1], s[2]
+        PT.label(f, s[3], x, x + 298, y - 24)
+        PT.slots[which] = PT.slot(f, which, x, y - 38)
+        local e = AH.Field(f, PT.ITEM_W, L.ESS_ITEM_HINT, function(text, user) PT.typed(which, text, user) end,
+            function(text) PT.entered(which, text) end)
+        e:SetPoint("TOPLEFT", f, "TOPLEFT", x + 28, y - 39)
+        e:SetScript("OnReceiveDrag", function() PT.take(which) end)
+        e:HookScript("OnMouseDown", function() PT.take(which) end)
+        PT.fields[which] = e
+    end
+    PT.label(f, L.ESS_L_RATIO, 0, 136, y - 68)
+    PT.label(f, L.ESS_L_DIR, 140, 316, y - 68)
+    PT.label(f, L.ESS_L_NAME, 322, PAGE_W, y - 68)
+    PT.step = AH.Stepper(f, 124, PT.getRatio, PT.setRatio, TL.RATIO_MIN, TL.RATIO_MAX, 1, PT.ratioFmt)
+    PT.step:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y - 82)
+    PT.sel = ns.UI.Select(f, 166, PT.dirOptions, PT.getDir, PT.setDir, PT.after)
+    PT.sel:SetPoint("TOPLEFT", f, "TOPLEFT", 140, y - 81)
+    PT.saveBtn = ns.UI.Button(f, L.ESS_BTN_ADD, 130, function() PT.save() end)
+    PT.saveBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y - 114)
+    PT.newBtn = ns.UI.Button(f, L.ESS_BTN_NEW, 130, function() PT.new() end)
+    PT.newBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 136, y - 114)
+    PT.del = ns.UI.Button(f, L.ESS_BTN_DEL, 130, function() PT.delete() end)
+    PT.del:SetPoint("TOPLEFT", f, "TOPLEFT", 272, y - 114)
+    PT.status = AH.Label(f, "")
+    place(PT.status, f, y - 144, 14)
+    local help = AH.Label(f, L.ESS_CUSTOM_HELP)
+    help:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y - 164)
+    help:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    help:SetWordWrap(true)
+    help:SetJustifyV("TOP")
+    PT.help = help
+end
+
+function PT.build(page)
+    local f = CreateFrame("Frame", nil, page)
+    f:SetAllPoints(page)
+    local _, right = header(f, L.ESS_TIERS_TITLE)
+    PT.summary = right
+    place(AH.Section(f, L.ESS_SEC_BUILTIN), f, -26, 18)
+    PT.checks = {}
+    for i, t in ipairs(TIERS) do PT.checks[i] = PT.check(f, t, i) end
+    PT.secC = AH.Section(f, L.ESS_SEC_CUSTOM)
+    place(PT.secC, f, -100, 18)
+    PT.tbl = AH.Table(f, { rowH = SWAP_ROW_H, cols = PT.cols(), key = PT.rowKey, autoSelect = false,
+        onSelect = PT.load, onEnter = PT.rowEnter, dim = PT.inactive, empty = L.ESS_CUSTOM_EMPTY })
+    place(PT.tbl, f, -PT.TBL_Y, PT.TBL_H)
+    PT.buildEditor(f)
+    PT.new()
+    return f
+end
+
+-- cases et compteurs a jour ; liste refaite quand les reglages changent
+-- (une ligne choisie le reste : sa saisie aussi), noms relus toutes les 2 s
+function PT.refresh()
+    local o = opts()
+    if not (o and PT.tbl) then return end
+    local active = activeTiers()
+    for _, c in ipairs(PT.checks) do c:SetChecked(not o.off[c.key]) end
+    PT.summary:SetText(string.format(L.ESS_TIERS_SUMMARY, #active))
+    PT.secC:SetRight(string.format("%d / %d", #o.custom, TL.MAX_CUSTOM))
+    if PT.sig ~= TL.sig then
+        PT.fill(false)
+        PT.paintEditor()
+    elseif not PT.at or GetTime() - PT.at >= 2 then
+        PT.at = GetTime()
+        PT.tbl:Refresh()
+        for w, e in pairs(PT.fields) do
+            local id = PT.ids[w]
+            if id and not e:HasFocus() and e:GetValue() == "item:" .. id then e:SetValue(AH.ItemLabel(id)) end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
 -- Page : rappels de Plein.lua
 ---------------------------------------------------------------------------
 
@@ -1488,18 +2131,27 @@ local function buildPage(page)
     P.swap = buildSwap(page)
     P.track = buildTrack(page)
     P.track:Hide()
+    P.tiers = PT.build(page)
+    P.tiers:Hide()
 end
 
 local function showPage(page, sub)
-    P.view = sub == "track" and "track" or "swap"
+    P.view = (sub == "track" or sub == "tiers") and sub or "swap"
     P.swap:SetShown(P.view == "swap")
     P.track:SetShown(P.view == "track")
-    P.trackAt, P.shownList = nil, nil
+    P.tiers:SetShown(P.view == "tiers")
+    P.trackAt, P.shownList, PT.sig = nil, nil, nil
 end
 
 local function refreshPage()
     if not P.swap then return end
-    if P.view == "track" then refreshTrack() else refreshSwap() end
+    if P.view == "track" then
+        refreshTrack()
+    elseif P.view == "tiers" then
+        PT.refresh()
+    else
+        refreshSwap()
+    end
 end
 
 if AH.AddPage then
@@ -1580,19 +2232,28 @@ table.insert(ns.AHScanDoneHooks, function()
     end
 end)
 
--- infobulle d une essence : ce que valent 3 inferieures et 1 superieure
+-- infobulle d un objet suivi : ce que valent N inferieures et 1 superieure
+-- (N : rapport du palier) ; la forme a vendre seulement si le sens qu elle
+-- demande est permis (sup : combiner, inf : separer)
 ns.tipItemProviders = ns.tipItemProviders or {}
 table.insert(ns.tipItemProviders, function(tip, link, out)
     local o = opts()
     if not (o and o.tip) or issecret(link) or type(link) ~= "string" then return end
     local id = tonumber(link:match("item:(%d+)"))
-    local e = id and ESS[id]
+    if not id then return end
+    activeTiers()
+    local e = ESS[id]
     if not (e and ns.AHValues) then return end
-    local sl, sg = sellPrice(ns.AHValues(e.t.lesser)), sellPrice(ns.AHValues(e.t.greater))
+    local t = e.t
+    local k = t.ratio or 3
+    local sl, sg = sellPrice(ns.AHValues(t.lesser)), sellPrice(ns.AHValues(t.greater))
     if not (sl and sg) then return end
-    local form = sg >= 3 * sl and L.ESS_TIP_SELL_G or L.ESS_TIP_SELL_L
-    out[#out + 1] = "|cffffd100" .. L.ESS_TIP_SWAP .. "|r " .. string.format(L.ESS_PRICES, M(3 * sl), M(sg))
-        .. " |cff9d9d9d(" .. form .. ")|r"
+    local up = sg >= k * sl
+    local line = "|cffffd100" .. L.ESS_TIP_SWAP .. "|r " .. string.format(L.ESS_PRICES, k, M(k * sl), M(sg))
+    if t.dir ~= (up and "down" or "up") then
+        line = line .. " |cff9d9d9d(" .. (up and L.ESS_TIP_SELL_G or L.ESS_TIP_SELL_L) .. ")|r"
+    end
+    out[#out + 1] = line
 end)
 
 
@@ -1601,5 +2262,7 @@ AH._ess = { evaluate = evaluate, evaluateAll = evaluateAll, track = track, commo
             opts = opts, views = function() return views end, paint = paint, search = searchTier, tiers = TIERS,
             owned = owned, toggle = toggle, lastUnit = lastUnit, feedOf = feedOf, evalCached = evalCached,
             page = function() return P end, openTier = openTier, cache = function() return cache end,
-            pctText = pctText, fmtMin = fmtMin, tileW = TILE_W,
+            pctText = pctText, fmtMin = fmtMin, tileW = TILE_W, active = activeTiers, readCustom = readCustom,
+            mixed = mixedRatios, tiersPage = PT, limits = TL, unitText = unitText, tierName = tierName,
+            tierInfo = tierInfo, summaryTodo = summaryTodo,
             layout = { block = STEP_BLOCK, label = STEP_LBL_W, stepper = STEP_W, pageW = PAGE_W } }
