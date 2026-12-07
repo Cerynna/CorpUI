@@ -16,6 +16,7 @@
 ## Version: 2.0.9
 ## Dependencies: CorpUI
 ## OptionalDeps: CorpUI_Buffs
+## Category: CorpUI
 ## Group: CorpUI
 
 Persos\Strings.lua
