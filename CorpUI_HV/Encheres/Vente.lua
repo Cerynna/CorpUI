@@ -26,8 +26,14 @@
        age si rien de plus recent, historique, plus bas d hier, prix
        marchand, cout de fabrication, ta derniere vente : AH.LastSale de
        Compta.lua) et les plus bas des 14 derniers jours (AH.Bars, ligne du
-       prix conseille), la liste « Groupe de reglages » de l objet et le
-       lien « Reglages de l objet › » (page ci-dessous, l objet choisi).
+       prix conseille) : bloc repliable, replie par defaut (titre, chevron,
+       premier repere en bout de ligne ; infobulle : tous les reperes ; un
+       clic le deplie, garde dans marksOpen), la liste « Groupe de
+       reglages » de l objet et le lien « Reglages de l objet › » (page
+       ci-dessous, l objet choisi). Dessous, jusqu au bas du compagnon : la
+       liste « Tes sacs » (VenteSacs.lua : objets des sacs a vendre,
+       bouton Suivant, objets ignores) ; sans objet pose, elle suit le
+       message d accueil et la ligne « Mettre en vente reste a Blizzard ».
        Bouton « Appliquer » (experimental, coupe par defaut) : ecrit le prix
        dans le champ de Blizzard. C est notre code qui touche leur champ :
        si la mise en vente se bloque en jeu, couper l option.
@@ -53,8 +59,9 @@
        elle a commence, meme si une autre ligne est choisie entre-temps.
        Le menu /corp hv garde les reglages par defaut et les groupes.
 
-    Donnees (CorpUIDB.auction.sell, format inchange ; ajout : view = tris
-    des tableaux de la page) : defauts, items[id] (propres a un objet),
+    Donnees (CorpUIDB.auction.sell, format inchange ; ajouts : view = tris
+    des tableaux de la page, marksOpen = reperes deplies, bags = liste
+    « Tes sacs » de VenteSacs.lua) : defauts, items[id] (propres a un objet),
     groups { id, name, floor, normal, ceil, base, undercut, class, sub },
     member[id] = id du groupe choisi pour un objet.
 
@@ -672,6 +679,7 @@ end
 -- un reglage a change : compagnon relu tout de suite, page redessinee
 local function changed()
     ui.last.at = 0
+    if AH.SellBagsDirty then AH.SellBagsDirty() end   -- prix de la liste « Tes sacs »
     AH.Refresh("sellcfg")
     AH.Refresh("sell")
 end
@@ -681,6 +689,7 @@ local function openCfg(id)
     P.pending = id
     if not (AH.ShowFull and AH.ShowFull(true, "sellcfg", id and "items" or nil)) then P.pending = nil end
 end
+AH.SellOpenCfg = openCfg      -- VenteSacs.lua : Ctrl-clic sur un objet de la liste
 
 ---------------------------------------------------------------------------
 -- Compagnon « Vente »
@@ -693,6 +702,8 @@ K.TILE_Y = K.PRICE_Y - K.PRICE_H - 8
 K.TILE_H, K.TILE_GAP = 44, 6
 K.MARKS_Y = K.TILE_Y - K.TILE_H - 8
 K.MARK_ROW, K.MARKS_MAX, K.BARS_H = 15, 6, 30
+K.MARKS_HEAD = 24                       -- titre des reperes (seul quand ils sont replies)
+K.GROUP_GAP = 10                        -- reperes -> liste « Groupe de reglages » (22 de haut)
 
 local function statusText(p)
     local s = p.status
@@ -882,6 +893,38 @@ local function buildTiles(body)
     body:SetScript("OnSizeChanged", layoutTiles)
 end
 
+-- Reperes replies ou deplies (titre cliquable, chevron ; replies par
+-- defaut : la place va a la liste « Tes sacs » de VenteSacs.lua) ;
+-- CorpUIDB.auction.sell.marksOpen
+local function marksOpen()
+    local s = sellDB()
+    return (s and s.marksOpen == true) and true or false
+end
+
+-- titre replie : les reperes en infobulle (rien ne disparait)
+local function marksEnter(self)
+    local m = ui.marks
+    local t = ns.Tooltip(self, "ANCHOR_TOP")
+    t:AddLine(L.SELL_MARKS)
+    if m and not m.open then
+        for i = 1, math.max(0, m.n) do
+            local row = m.rows[i]
+            t:AddDoubleLine(row.l:GetText() or "", row.r:GetText() or "", K.GRAY[1], K.GRAY[2], K.GRAY[3], 1, 1, 1)
+        end
+    end
+    t:AddLine(m and m.open and L.SELL_MARKS_TIP_CLOSE or L.SELL_MARKS_TIP_OPEN, K.GRAY[1], K.GRAY[2], K.GRAY[3], true)
+    t:Show()
+end
+
+local function marksClick(self)
+    local s = sellDB()
+    if not s then return end
+    s.marksOpen = not (s.marksOpen == true)
+    ui.last.at = 0
+    AH.Refresh("sell")
+    if self:IsMouseOver() then marksEnter(self) end
+end
+
 -- reperes : libelle gris a gauche, valeur a droite ; historique dessous
 local function buildMarks(body)
     local box = CreateFrame("Frame", nil, body)
@@ -889,12 +932,25 @@ local function buildMarks(body)
     box:SetPoint("TOPLEFT", body, "TOPLEFT", K.PAD, K.MARKS_Y)
     box:SetPoint("TOPRIGHT", body, "TOPRIGHT", -K.PAD, K.MARKS_Y)
     box:SetHeight(120)
-    local title = AH.Text(box, "GameFontNormal", "LEFT")
-    title:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -8)
-    title:SetPoint("TOPRIGHT", box, "TOPRIGHT", -10, -8)
+    local hdr = CreateFrame("Button", nil, box)
+    hdr:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
+    hdr:SetPoint("TOPRIGHT", box, "TOPRIGHT", -1, -1)
+    hdr:SetHeight(K.MARKS_HEAD - 2)
+    hdr:RegisterForClicks("LeftButtonUp")
+    hdr:SetScript("OnClick", marksClick)
+    hdr:SetScript("OnEnter", marksEnter)
+    hdr:SetScript("OnLeave", hideTip)
+    local chev = ns.UI.Chevron(hdr, 12, "RIGHT")
+    chev:SetPoint("LEFT", hdr, "LEFT", 8, 0)
+    local title = AH.Text(hdr, "GameFontNormal", "LEFT")
+    title:SetPoint("LEFT", chev, "RIGHT", 4, 0)
     setColor(title, C.gold)
     title:SetText(L.SELL_MARKS)
-    local m = { box = box, rows = {}, n = -1, list = {}, opts = { min = 0 } }
+    -- replies : la valeur marche (1re ligne) a droite du titre
+    local peek = AH.Text(hdr, "GameFontHighlightSmall", "RIGHT")
+    peek:SetPoint("LEFT", title, "RIGHT", 8, 0)
+    peek:SetPoint("RIGHT", hdr, "RIGHT", -9, 0)
+    local m = { box = box, rows = {}, n = -1, list = {}, opts = { min = 0 }, chev = chev, peek = peek, hdr = hdr }
     for i = 1, K.MARKS_MAX do
         m.rows[i] = { l = AH.Label(box, ""), r = AH.Text(box, "GameFontHighlightSmall", "RIGHT") }
     end
@@ -904,10 +960,24 @@ local function buildMarks(body)
     ui.marks = m
 end
 
--- n lignes de reperes visibles : places, historique dessous, hauteur
+-- n lignes de reperes visibles : places, historique dessous, hauteur ;
+-- replies : le titre seul (lignes et historique caches)
 local function layoutMarks(m, n)
-    if m.n == n then return end
-    m.n = n
+    local open = marksOpen()
+    if m.n == n and m.open == open then return end
+    m.n, m.open = n, open
+    m.chev:SetDir(open and "DOWN" or "RIGHT")
+    m.peek:SetShown(not open)
+    if not open then
+        for i = 1, K.MARKS_MAX do
+            m.rows[i].l:Hide()
+            m.rows[i].r:Hide()
+        end
+        m.bars:Hide()
+        m.none:Hide()
+        m.box:SetHeight(K.MARKS_HEAD)
+        return
+    end
     local y = -27
     for i = 1, K.MARKS_MAX do
         local row = m.rows[i]
@@ -955,6 +1025,24 @@ local function buildGroup(body)
     ui.group = sel
 end
 
+-- liste « Tes sacs » (VenteSacs.lua) : sous la liste des groupes quand un
+-- objet est pose, sinon sous le texte d attente ; jusqu au bas du compagnon
+local function placeBags(on)
+    local sec = ui.bags
+    if not sec or ui.bagsOn == on then return end
+    ui.bagsOn = on
+    sec:ClearAllPoints()
+    if on then
+        local y = -(K.GROUP_GAP + 22 + K.GROUP_GAP)
+        sec:SetPoint("TOPLEFT", ui.marks.box, "BOTTOMLEFT", 0, y)
+        sec:SetPoint("TOPRIGHT", ui.marks.box, "BOTTOMRIGHT", 0, y)
+    else
+        sec:SetPoint("TOPLEFT", ui.hint, "BOTTOMLEFT", 0, -K.GROUP_GAP)
+        sec:SetPoint("TOPRIGHT", ui.hint, "BOTTOMRIGHT", 0, -K.GROUP_GAP)
+    end
+    sec:SetPoint("BOTTOM", ui.page, "BOTTOM", 0, K.PAD)
+end
+
 local function buildCompanion(page)
     ui.page = page
     buildHead(page)
@@ -972,11 +1060,28 @@ local function buildCompanion(page)
     ui.empty:SetText(L.SELL_EMPTY)
     ui.empty:Hide()
     local hint = AH.Text(page, "GameFontHighlightSmall", "LEFT")
-    hint:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", K.PAD, K.PAD)
-    hint:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -K.PAD, K.PAD)
     hint:SetWordWrap(true)
     setColor(hint, K.GRAY)
     hint:SetText(L.SELL_HINT)
+    ui.hint = hint
+    -- liste « Tes sacs » (VenteSacs.lua) : le rappel passe sous le texte
+    -- d attente (et dans l infobulle de la liste) ; sans elle, en bas
+    if AH.SellBagsBuild then
+        local ok, sec = pcall(AH.SellBagsBuild, page)
+        if ok and type(sec) == "table" then
+            ui.bags = sec
+        elseif not ok then
+            geterrorhandler()(sec)
+        end
+    end
+    if ui.bags then
+        hint:SetPoint("TOPLEFT", ui.empty, "BOTTOMLEFT", 0, -6)
+        hint:SetPoint("TOPRIGHT", ui.empty, "BOTTOMRIGHT", 0, -6)
+        placeBags(false)
+    else
+        hint:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", K.PAD, K.PAD)
+        hint:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -K.PAD, K.PAD)
+    end
 end
 
 local function fillHead(it)
@@ -1075,13 +1180,13 @@ local function fillBars(m, mins, d0, p)
     m.opts.line = p.rec
     m.opts.lineTip = p.rec and string.format(L.SELL_BARS_LINE, exact(p.rec)) or nil
     m.bars:SetValues(list, m.opts)
-    m.bars:SetShown(any)
+    m.bars:SetShown(any and m.open)
     -- rien sur la fenetre : objet jamais releve (fais un scan), ou releve
     -- trop ancien (la valeur marche au-dessus est alors le dernier prix vu)
     if not any then
         m.none:SetText((mins or p.values) and string.format(L.SELL_BARS_NONE, K.DAYS) or L.SELL_NOVALUE)
     end
-    m.none:SetShown(not any)
+    m.none:SetShown(not any and m.open)
 end
 
 local function histDays()
@@ -1130,6 +1235,7 @@ local function fillMarks(it, p)
         m.rows[i].l:SetText(r[1])
         m.rows[i].r:SetText(r[2])
     end
+    m.peek:SetText(rows[1][2])
     fillBars(m, mins, d0, p)
 end
 
@@ -1137,6 +1243,9 @@ local function refreshCompanion()
     if not ui.page then return end
     local it = sellItem()
     local id = it and it.id
+    -- liste des sacs : sa propre cadence (relevee apres un changement des
+    -- sacs, cadres securises replaces hors combat)
+    if ui.bags and AH.SellBagsRefresh then AH.Try(AH.SellBagsRefresh, id) end
     local last = ui.last
     local now = GetTime()
     -- meme objet : relu toutes les secondes (resultats, prix tape)
@@ -1148,11 +1257,15 @@ local function refreshCompanion()
         ui.head:Hide()
         ui.body:Hide()
         ui.empty:Show()
+        if ui.bags then ui.hint:Show() end
+        placeBags(false)
         return
     end
     ui.empty:Hide()
+    if ui.bags then ui.hint:Hide() end
     ui.head:Show()
     ui.body:Show()
+    placeBags(true)
     local live = liveOf(it)
     local p = AH.SellPlan(id, live)
     ui.plan = p
@@ -1175,8 +1288,13 @@ if AH.AddCompanion then
             return L.SELL_LINK_ALL, openAllCfg
         end,
         build = buildCompanion,
-        show = function() ui.last.at = 0 end,
+        show = function()
+            ui.last.at = 0
+            if AH.SellBagsShow then AH.Try(AH.SellBagsShow) end
+        end,
         refresh = refreshCompanion,
+        -- cadres securises de la liste « Tes sacs » : caches avec le compagnon
+        hide = function() if AH.SellBagsHide then AH.Try(AH.SellBagsHide) end end,
     })
 end
 
