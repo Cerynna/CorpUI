@@ -1,21 +1,80 @@
 --[[--------------------------------------------------------------------------
-    CorpUI - module Encheres : volet CorpUI de l hotel des ventes
+    CorpUI - module Encheres : outils communs et compagnon de l hotel des
+    ventes
 
-    Notre cadre, colle a droite de la fenetre de Blizzard (sa taille, sa
-    strate et son echelle sont lues, jamais changees), avec des onglets :
-    Vente, Mes encheres, Achats, Compta (chaque fichier ajoute le sien par
-    AH.AddTab). Bouton "CorpUI" a gauche de la barre de scan pour l ouvrir
-    ou le fermer (choix garde). L onglet suit l onglet de Blizzard : Vendre
-    -> Vente, Encheres -> Mes encheres, Acheter -> Achats (option).
+    1) Outils (ns.AH), pour tout le module :
+         AH.num(v), AH.str(v)        valeur lue, nil si secrete ou d un autre type
+         AH.call(fn, ...)            appel protege (pcall), jusqu a 4 resultats
+         AH.field(t, k)              champ d une table de Blizzard, lu seulement
+         AH.visible(f)               IsVisible protege
+         AH.api()                    C_AuctionHouse ou nil
+         AH.Step()                   pas des prix (1 pc ou 1 pa)
+         AH.Money(cuivre)            "12po 34pa"
+         AH.QualityHex(id)           "|cffxxxxxx" de la qualite
+         AH.ItemLabel(id)            nom de l objet (ou "item:id")
+         AH.DB()                     CorpUIDB.auction (nil avant la connexion)
+         AH.Text(parent, police, justify), AH.Header(parent, texte, y)
+         AH.List(parent, rowH, make, fill)   liste a defilement
+         AH.ItemRow(parent, h), AH.ItemTip(owner, id, extra)
+         AH.Search(id, texte, also)  recherche dans l HV (jamais d achat ; Blizzard
+                                     sur Acheter : ferme la vue plein format ;
+                                     arrete un fil d achat d un autre objet
+                                     que id et also)
+         AH.ParseMoney(texte)        "12po 50pa" -> cuivre (ou nil, pourcentage)
+         AH.Try(fn, ...)             appel protege ; erreur -> geterrorhandler()
+         AH.BlizzMode(ahf)           "sell" | "mine" | "buy" (nil : HV ferme)
+
+    2) Hote du compagnon : notre cadre (CorpUIAuctionSide, AH.W = 340 px)
+       colle a droite de la fenetre de Blizzard (sa taille, sa strate et son
+       echelle sont lues, jamais changees). Il montre UN compagnon, choisi
+       d apres l onglet de Blizzard :
+         Vendre -> "sell", Ventes (mes encheres) -> "mine",
+         Acheter -> "feed" seulement si son active() est vrai ; sinon rien.
+       AH.AddCompanion({
+           key = "sell",                                 -- "sell" | "mine" | "feed"
+           title = function() return L.X end,            -- titre : « CorpUI · <titre> »
+           link = function() return texte, onClick end,  -- facultatif : lien or a droite du titre
+           active = function() return vrai end,          -- facultatif (feed : AH.Feed() ~= nil)
+           build = function(page) end,                   -- une fois (page : cadre sous le titre, 340 x ~512)
+           show = function(page) end,                    -- a chaque apparition (ou changement de compagnon)
+           refresh = function(page) end,                 -- toutes les 0,25 s tant qu il est affiche,
+                                                         -- et sur AH.Refresh(key) ; peut appeler
+                                                         -- AH.Refresh sans boucler (pas de reentree)
+           hide = function(page) end,                    -- facultatif
+           close = function(page) end,                   -- facultatif : clic sur sa croix, avant
+                                                         -- qu il se cache (fil : AH.StopFeed)
+       })
+       AH.Companion()       cadre du compagnon (nil tant qu il n a jamais servi)
+       AH.CompanionKey()    cle du compagnon affiche (nil : rien a l ecran)
+       AH.CompanionUpdate() reevalue tout de suite (Plein.lua, apres ouverture
+                            ou fermeture de la vue plein format)
+       AH.CompanionReset()  oublie la croix et reevalue (AH.StartFeed : le
+                            nouveau fil se montre meme apres la croix)
+       AH.RefreshCompanion(key)  redessine le compagnon s il est affiche
+                            (nil : quel qu il soit) ; AH.Refresh (Plein.lua)
+                            l appelle aussi
+       AH.CompanionReserved()  reserved, span : reglage du compagnon coche,
+                            et sa place a droite de l HV (4 + AH.W, en
+                            unites de AuctionHouseFrame) pour les fenetres
+                            qui s y collent (fenetre des courses)
+       Cache tant que la vue plein format (Plein.lua) est ouverte, et pendant
+       un clic sur un onglet de Blizzard qui vient de la fermer (jusqu au
+       relachement : AH.CompanionHeld, Plein.lua). La croix le cache jusqu au
+       prochain changement d onglet de Blizzard, a l ouverture de notre vue
+       (il revient a sa fermeture), a AH.CompanionReset ou a la reouverture
+       de l HV. Reglage CorpUIDB.auction.side.companion (vrai par defaut ;
+       case dans la section HV des options).
+
+    Les anciens onglets du volet sont des pages (AH.AddPage, Plein.lua) ou
+    des compagnons (AH.AddCompanion) : AH.AddTab, AH.SelectTab, AH.Current
+    et AH.Side ont ete retires (AH.ShowFull(true, cle), AH.CurrentPage,
+    AH.CompanionKey et AH.Companion les remplacent).
 
     Ce client interdit aux addons de mettre en vente, d acheter, d encherir
-    et d annuler : le volet analyse, conseille et lance des recherches ; le
+    et d annuler : CorpUI analyse, conseille et lance des recherches ; le
     clic final se fait toujours sur les boutons de Blizzard (seule
     exception : confirmer un devis de marchandise que la fenetre de
     Blizzard refuse, Accepter.lua).
-
-    Outils communs aux onglets (ns.AH) : lecture prudente des champs de
-    Blizzard, liste a defilement, ligne d objet, recherche dans l HV.
 ----------------------------------------------------------------------------]]
 
 local _, ns = ...
@@ -27,11 +86,9 @@ local issecret = issecretvalue or function() return false end
 
 local AH = ns.AH or {}
 ns.AH = AH
-AH.tabs = AH.tabs or {}
 
-local W = 340            -- largeur du volet
+local W = 340            -- largeur du compagnon
 AH.W = W
-local TAB_H = 22         -- bande des onglets
 local PAD = 8            -- marge interieure des pages
 
 ---------------------------------------------------------------------------
@@ -231,7 +288,13 @@ end
 -- Blizzard, et une requete de liste si la liste des resultats est a
 -- l ecran (sinon le joueur clique Rechercher). Aucun achat. text : texte
 -- cherche a la place du nom (Essences : la partie commune des deux formes).
-function AH.Search(id, text)
+-- Blizzard sur Acheter : notre vue plein format se ferme (sa recherche
+-- part dans l HV et se voit) ; ailleurs elle reste, avec le message.
+-- also : autre itemID que la recherche montre aussi (Essences : l autre
+-- forme). Un fil d achat en cours (Fil.lua) d un AUTRE objet que id (et
+-- also) est arrete : il ne reste pas a cote des resultats d un autre
+-- objet (le fil cherche lui-meme avec son propre id : jamais arrete)
+function AH.Search(id, text, also)
     if InCombatLockdown() then ns.Say(L.COMBAT_BLOCKED) return end
     local ahf = ns.AHFrame and ns.AHFrame()
     if not ahf then return end
@@ -239,6 +302,13 @@ function AH.Search(id, text)
     if not name then return end
     local sbar = AH.field(ahf, "SearchBar")
     if not AH.visible(sbar) then ns.Say(L.SHOP_AH_BUY_TAB) return end
+    local feed = AH.Feed and AH.Feed()
+    if type(feed) == "table" and feed.id ~= id and (also == nil or feed.id ~= also) and AH.StopFeed then
+        AH.StopFeed()
+    end
+    -- leur barre est la (Acheter) mais peut-etre sous notre vue plein
+    -- format : on la ferme pour que les resultats se voient
+    if AH.FullShown and AH.FullShown() and AH.ShowFull then AH.ShowFull(false) end
     local box = AH.field(sbar, "SearchBox")
     if type(box) == "table" and box.SetText then pcall(box.SetText, box, name) end
     if not AH.visible(AH.field(ahf, "BrowseResultsFrame")) then
@@ -290,115 +360,181 @@ function AH.ParseMoney(text)
     if any and strtrim(rest) == "" then return math.floor(total + 0.5) end
 end
 
----------------------------------------------------------------------------
--- Onglets : AH.AddTab({ key, label = fonction, order, build(page),
--- refresh(page), show(page) }) ; page = cadre de l onglet (sa taille est
--- celle du volet sous la bande des onglets).
----------------------------------------------------------------------------
-
-local side, closeBtn
-local current
-local tabBtns = {}
-
-function AH.AddTab(def)
-    table.insert(AH.tabs, def)
-    table.sort(AH.tabs, function(a, b) return (a.order or 99) < (b.order or 99) end)
+-- appel protege d un rappel de page ou de compagnon : erreur signalee,
+-- vrai si l appel a reussi
+function AH.Try(fn, ...)
+    if type(fn) ~= "function" then return true end
+    local ok, err = pcall(fn, ...)
+    if not ok then geterrorhandler()(err) end
+    return ok
 end
 
+-- mode d affichage de Blizzard, d apres ses sous-fenetres visibles (lecture)
+function AH.BlizzMode(ahf)
+    ahf = ahf or (ns.AHFrame and ns.AHFrame())
+    if not ahf then return nil end
+    if AH.visible(AH.field(ahf, "CommoditiesSellFrame")) or AH.visible(AH.field(ahf, "ItemSellFrame")) then return "sell" end
+    if AH.visible(AH.field(ahf, "AuctionsFrame")) then return "mine" end
+    return "buy"
+end
+
+---------------------------------------------------------------------------
+-- Compagnon : AH.AddCompanion (voir l en-tete)
+---------------------------------------------------------------------------
+
+local BAND_H = 24        -- bande du titre du compagnon
+local WANT = { sell = "sell", mine = "mine", buy = "feed" }
+
+local comps = {}         -- cle -> definition
+local frames = {}        -- cle -> cadre de la page du compagnon
+local broken = {}        -- cle -> vrai si build a echoue
+local side               -- cadre du compagnon
+local shownKey           -- compagnon a l ecran (nil : aucun)
+local closed = false     -- croix : cache jusqu au prochain changement de mode
+local lastMode           -- dernier mode de Blizzard vu (nil : HV ferme)
+
+function AH.AddCompanion(def)
+    if type(def) ~= "table" or def.key == nil then return end
+    comps[def.key] = def
+end
+
+-- CorpUIDB.auction.side : companion (vrai par defaut) ; les anciennes cles
+-- (shown, tab, autoTab) restent telles quelles, plus lues ici
 local function opts()
     local db = AH.DB()
     if not db then return nil end
     if type(db.side) ~= "table" then db.side = {} end
     local o = db.side
-    if o.shown == nil then o.shown = true end
-    if o.autoTab == nil then o.autoTab = true end
+    if o.companion == nil then o.companion = true end
     return o
 end
 
-local function defOf(key)
-    for _, d in ipairs(AH.tabs) do if d.key == key then return d end end
+-- largeur du texte entier (AH.TextWidth de Widgets.lua, sinon GetStringWidth)
+local function textWidth(fs)
+    if AH.TextWidth then return AH.TextWidth(fs) end
+    local ok, w = pcall(fs.GetStringWidth, fs)
+    return ok and AH.num(w) or nil
+end
+
+local function textOf(fn)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b = pcall(fn)
+    if not ok then
+        geterrorhandler()(a)
+        return nil
+    end
+    return a, b
+end
+
+-- compagnon voulu pour un mode de Blizzard (nil : rien a cote)
+local function wanted(mode)
+    local def = comps[WANT[mode or ""] or ""]
+    if not def then return nil end
+    if def.active then
+        local ok, v = pcall(def.active)
+        if not ok then
+            geterrorhandler()(v)
+            return nil
+        end
+        if not v then return nil end
+    end
+    return def
 end
 
 local function pageOf(def)
-    if def.page then return def.page end
-    local p = CreateFrame("Frame", nil, side)
-    p:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -(TAB_H + 4))
+    local p = frames[def.key]
+    if p then return p end
+    p = CreateFrame("Frame", nil, side)
+    p:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -(BAND_H + 1))
     p:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
     p:Hide()
-    def.page = p
-    if def.build then
-        local ok, err = pcall(def.build, p)
-        if not ok then geterrorhandler()(err) end
-    end
+    frames[def.key] = p
+    if def.build and not AH.Try(def.build, p) then broken[def.key] = true end
     return p
 end
 
-local function paintTabs()
-    for _, b in ipairs(tabBtns) do
-        local on = b.def.key == current
-        b.sel:SetShown(on)
-        b.text:SetTextColor(on and C.gold[1] or C.text[1], on and C.gold[2] or C.text[2], on and C.gold[3] or C.text[3])
+-- titre « CorpUI · <titre> » et lien facultatif
+local function paintTitle(def)
+    local t = textOf(def.title)
+    t = (type(t) == "string" or type(t) == "number") and ("· " .. t) or ""
+    if side.title:GetText() ~= t then side.title:SetText(t) end
+    local text, fn = textOf(def.link)
+    if type(text) == "string" and text ~= "" then
+        side.linkFn = fn
+        if side.link.text:GetText() ~= text then
+            side.link.text:SetText(text)
+            -- texte entier : GetStringWidth seul serait borne par la boite
+            -- du lien precedent (texte ancre sur deux cotes)
+            side.link:SetWidth(math.max(20, (textWidth(side.link.text) or 60) + 6))
+        end
+        side.link:Show()
+    else
+        side.linkFn = nil
+        side.link:Hide()
+    end
+    local on = side.link:IsShown() and true or false
+    if side.linkOn ~= on then
+        side.linkOn = on
+        side.title:SetPoint("RIGHT", on and side.link or side.closeBtn, "LEFT", -6, 0)
     end
 end
 
-local function refreshCurrent()
-    local def = current and defOf(current)
-    if def and def.page and def.page:IsShown() and def.refresh then
-        local ok, err = pcall(def.refresh, def.page)
-        if not ok then geterrorhandler()(err) end
-    end
+-- bouton x : plaque sombre, lisere, croix d or
+local function buildClose()
+    local b = CreateFrame("Button", nil, side)
+    b:SetSize(18, 18)
+    b:SetPoint("TOPRIGHT", side, "TOPRIGHT", -3, -3)
+    local edge = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+    edge:SetAllPoints()
+    edge:SetColorTexture(0, 0, 0, 1)
+    local fill = b:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    fill:SetColorTexture(0.14, 0.145, 0.176, 1)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    local x = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    x:SetPoint("TOPLEFT", 0, 0)
+    x:SetPoint("BOTTOMRIGHT", 0, 1)
+    x:SetText("×")
+    x:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    b:SetScript("OnClick", function()
+        -- son rappel close d abord (fil : AH.StopFeed), puis cache
+        local def = shownKey and comps[shownKey]
+        local p = shownKey and frames[shownKey]
+        if def and p and def.close and not broken[def.key] then AH.Try(def.close, p) end
+        closed = true
+        AH.CompanionUpdate()
+    end)
+    b:SetScript("OnEnter", function(self)
+        local t = ns.Tooltip(self, "ANCHOR_TOP")
+        t:AddLine(L.AHF_COMP_CLOSE, 1, 1, 1, true)
+        t:Show()
+    end)
+    b:SetScript("OnLeave", function() ns.HideTooltip() end)
+    return b
 end
 
-function AH.SelectTab(key)
-    local def = defOf(key)
-    if not (def and side) then return end
-    for _, d in ipairs(AH.tabs) do
-        if d.page and d ~= def then d.page:Hide() end
-    end
-    current = key
-    local o = opts()
-    if o then o.tab = key end
-    local p = pageOf(def)
-    p:Show()
-    if def.show then
-        local ok, err = pcall(def.show, p)
-        if not ok then geterrorhandler()(err) end
-    end
-    paintTabs()
-    refreshCurrent()
-end
-
-function AH.Current() return current end
-function AH.Side() return side end
-
--- l onglet affiche se redessine (apres un changement de donnees)
-function AH.Refresh(key)
-    if side and side:IsShown() and (key == nil or key == current) then refreshCurrent() end
-end
-
--- largeur des onglets : texte + 14 px ; trop large (7 onglets depuis le
--- 06/12) : la marge baisse jusqu a 4 px avant que les textes ne soient
--- reduits (coupes : nom complet au survol)
-local function layoutTabs()
-    local avail = W - 26
-    local n = #tabBtns
-    local text, sum = {}, 0
-    for i, b in ipairs(tabBtns) do
-        b.text:SetText(b.def.label())
-        text[i] = b.text:GetStringWidth() or 40
-        sum = sum + text[i]
-    end
-    local pad = 14
-    if n > 0 and sum + n * pad > avail then pad = math.max(4, (avail - sum) / n) end
-    local k = (sum > 0 and sum + n * pad > avail) and (avail - n * pad) / sum or 1
-    local x = 2
-    for i, b in ipairs(tabBtns) do
-        local w = math.floor(text[i] * k + pad)
-        b:SetWidth(w)
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", side, "TOPLEFT", x, -2)
-        x = x + w
-    end
+-- lien or a droite du titre (« Reglages de l objet › »)
+local function buildLink(closeBtn)
+    local b = CreateFrame("Button", nil, side)
+    b:SetHeight(BAND_H - 6)
+    b:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.text:SetPoint("TOPLEFT", 0, 0)
+    b.text:SetPoint("BOTTOMRIGHT", 0, 0)
+    b.text:SetJustifyH("RIGHT")
+    b.text:SetWordWrap(false)
+    b.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    b:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 0.89, 0.54) end)
+    b:SetScript("OnLeave", function(self) self.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
+    b:SetScript("OnClick", function()
+        if side.linkFn then AH.Try(side.linkFn) end
+    end)
+    b:Hide()
+    return b
 end
 
 local function build()
@@ -410,64 +546,33 @@ local function build()
     local band = side:CreateTexture(nil, "BACKGROUND", nil, -5)
     band:SetPoint("TOPLEFT", 0, 0)
     band:SetPoint("TOPRIGHT", 0, 0)
-    band:SetHeight(TAB_H + 2)
-    ns.UI.Gradient(band, "VERTICAL", C.violet[1], C.violet[2], C.violet[3], 0.10, C.violet[1], C.violet[2], C.violet[3], 0.30)
-    for _, def in ipairs(AH.tabs) do
-        local b = CreateFrame("Button", nil, side)
-        b:SetHeight(TAB_H)
-        b.def = def
-        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        b.text:SetPoint("LEFT", 1, 0)
-        b.text:SetPoint("RIGHT", -1, 0)
-        b.text:SetWordWrap(false)
-        b:SetScript("OnEnter", function(self)
-            local ok, cut = pcall(self.text.IsTruncated, self.text)
-            if not (ok and cut == true) then return end
-            local t = ns.Tooltip(self, "ANCHOR_TOP")
-            t:AddLine(self.def.label(), 1, 1, 1)
-            t:Show()
-        end)
-        b:SetScript("OnLeave", function() ns.HideTooltip() end)
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
-        b.sel = b:CreateTexture(nil, "ARTWORK")
-        b.sel:SetPoint("BOTTOMLEFT", 2, 0)
-        b.sel:SetPoint("BOTTOMRIGHT", -2, 0)
-        b.sel:SetHeight(2)
-        b.sel:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
-        b:SetScript("OnClick", function(self) AH.SelectTab(self.def.key) end)
-        table.insert(tabBtns, b)
-    end
-    closeBtn = CreateFrame("Button", nil, side)
-    closeBtn:SetSize(20, 20)
-    closeBtn:SetPoint("TOPRIGHT", side, "TOPRIGHT", -2, -2)
-    local x = closeBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    x:SetPoint("CENTER")
-    x:SetText("×")
-    closeBtn:SetScript("OnClick", function()
-        local o = opts()
-        if o then o.shown = false end
-        side:Hide()
-    end)
-    closeBtn:SetScript("OnEnter", function(self)
-        local t = ns.Tooltip(self, "ANCHOR_TOP")
-        t:AddLine(L.AHP_CLOSE, 1, 1, 1, true)
-        t:Show()
-    end)
-    closeBtn:SetScript("OnLeave", function() ns.HideTooltip() end)
-    layoutTabs()
+    band:SetHeight(BAND_H)
+    band:SetColorTexture(C.panel[1], C.panel[2], C.panel[3], 1)
+    local rule = side:CreateTexture(nil, "BORDER")
+    rule:SetPoint("TOPLEFT", 0, -BAND_H)
+    rule:SetPoint("TOPRIGHT", 0, -BAND_H)
+    rule:SetHeight(1)
+    rule:SetColorTexture(0, 0, 0, 1)
+    ns.NoSnap(rule)
+    local closeBtn = buildClose()
+    side.closeBtn = closeBtn
+    side.link = buildLink(closeBtn)
+    -- « CorpUI » en police des titres, puis « · titre »
+    local brand = side:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    pcall(ns.UI.HeadFont, brand, 11)
+    brand:SetPoint("TOPLEFT", side, "TOPLEFT", 10, 0)
+    brand:SetPoint("BOTTOMLEFT", side, "TOPLEFT", 10, -BAND_H)
+    brand:SetJustifyH("LEFT")
+    brand:SetText(ns.TITLE or "CorpUI")
+    local title = side:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetPoint("TOPLEFT", brand, "TOPRIGHT", 4, 0)
+    title:SetPoint("BOTTOMLEFT", brand, "BOTTOMRIGHT", 4, 0)
+    title:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(false)
+    title:SetText("")
+    side.title = title
 end
-
--- mode d affichage de Blizzard, d apres ses sous-fenetres visibles
-local function blizzMode(ahf)
-    if AH.visible(AH.field(ahf, "CommoditiesSellFrame")) or AH.visible(AH.field(ahf, "ItemSellFrame")) then return "sell" end
-    if AH.visible(AH.field(ahf, "AuctionsFrame")) then return "mine" end
-    return "buy"
-end
-
-local lastMode
-local acc = 0
 
 local function place(ahf)
     if side.anchoredTo ~= ahf then
@@ -481,66 +586,131 @@ local function place(ahf)
     if ns.AHFollow then ns.AHFollow(side, ahf) end
 end
 
+local function hideCompanion()
+    local def = shownKey and comps[shownKey]
+    local p = shownKey and frames[shownKey]
+    shownKey = nil
+    if p then
+        if def and def.hide and not broken[def.key] then AH.Try(def.hide, p) end
+        p:Hide()
+    end
+    if side and side:IsShown() then side:Hide() end
+end
+
+-- refresh d un compagnon, sans reentree : un refresh qui rappelle
+-- AH.Refresh(sa cle), AH.Refresh() ou AH.CompanionUpdate ne boucle pas
+-- (AH.Try est un pcall : le drapeau retombe toujours)
+local cbusy = {}
+local function refreshComp(def, p)
+    if not p or broken[def.key] or cbusy[def.key] then return end
+    cbusy[def.key] = true
+    AH.Try(def.refresh, p)
+    cbusy[def.key] = false
+end
+
+local function showCompanion(def, ahf)
+    if not side then build() end
+    place(ahf)
+    if shownKey ~= def.key then hideCompanion() end
+    local fresh = shownKey ~= def.key or not side:IsShown()
+    shownKey = def.key
+    local p = pageOf(def)
+    paintTitle(def)
+    if fresh then
+        p:Show()
+        side:Show()
+        if not broken[def.key] then AH.Try(def.show, p) end
+    end
+    refreshComp(def, p)
+end
+
+-- releve (0,25 s) : HV ferme -> tout cache ; mode de Blizzard change -> la
+-- croix est oubliee (et aussi tant que la vue plein format est ouverte :
+-- le compagnon revient a sa fermeture) ; compagnon du mode, s il y en a un
+-- et que rien ne l empeche (reglage, croix, vue plein format ouverte, clic
+-- en cours sur un onglet de Blizzard qui vient de fermer la vue)
 local function tick()
     local ahf = ns.AHFrame and ns.AHFrame()
     local o = opts()
     if not (ahf and o) then
-        if side and side:IsShown() then side:Hide() end
-        lastMode = nil
+        hideCompanion()
+        lastMode, closed = nil, false
         return
     end
-    if not o.shown then return end
-    if not side then build() end
-    place(ahf)
-    if not side:IsShown() then
-        side:Show()
-        lastMode = nil
-    end
-    -- onglet de Blizzard change : Vendre -> Vente, Encheres -> Mes
-    -- encheres, retour a Acheter -> Achats (option) ; a l ouverture sans
-    -- l option : le dernier onglet
-    local mode = blizzMode(ahf)
+    local mode = AH.BlizzMode(ahf)
     if mode ~= lastMode then
-        local first = lastMode == nil
         lastMode = mode
-        local want
-        if o.autoTab then
-            if mode == "sell" or mode == "mine" then
-                want = mode
-            elseif first or current == "sell" or current == "mine" then
-                want = "buy"
-            end
-        end
-        if first and not want then want = (o.tab and defOf(o.tab)) and o.tab or "buy" end
-        if want and (want ~= current or first) then AH.SelectTab(want) return end
+        closed = false
     end
-    refreshCurrent()
+    local full = AH.FullShown and AH.FullShown()
+    if full then closed = false end
+    local held = AH.CompanionHeld and AH.CompanionHeld()
+    local def = (o.companion and not closed and not full and not held) and wanted(mode) or nil
+    if def then
+        showCompanion(def, ahf)
+    else
+        hideCompanion()
+    end
+end
+AH.CompanionUpdate = tick
+
+-- oublie la croix et reevalue (AH.StartFeed : un nouveau fil se montre)
+function AH.CompanionReset()
+    closed = false
+    tick()
 end
 
-ns.Every(0.25, function() tick() end, "HV : panneau", "hv")
+function AH.RefreshCompanion(key)
+    if not (side and side:IsShown() and shownKey) then return end
+    if key ~= nil and key ~= shownKey then return end
+    local def = comps[shownKey]
+    if def then refreshComp(def, frames[shownKey]) end
+end
 
--- bouton "CorpUI" a gauche de la barre de scan
-ns.AHBarHooks = ns.AHBarHooks or {}
-table.insert(ns.AHBarHooks, function(bar)
-    local b = ns.UI.Button(bar, ns.TITLE or "CorpUI", 70, function()
+-- place du compagnon a droite de l HV, pour les fenetres qui se collent a
+-- l HV (CorpUI_Metiers : fenetre des courses) : reserved vrai si le
+-- reglage du compagnon est coche (affiche ou pas encore) ; span : ecart
+-- entre le bord droit de AuctionHouseFrame et le bord droit du compagnon,
+-- en unites de AuctionHouseFrame (a multiplier par son echelle effective
+-- divisee par celle de la fenetre qu on y colle)
+function AH.CompanionReserved()
+    local o = opts()
+    return (o and o.companion) and true or false, 4 + W
+end
+
+function AH.Companion() return side end
+
+function AH.CompanionKey()
+    if side and side:IsShown() then return shownKey end
+end
+
+-- (les anciens onglets du volet sont devenus des pages AH.AddPage et des
+-- compagnons AH.AddCompanion : AH.AddTab, AH.SelectTab, AH.Current et
+-- AH.Side n existent plus ; AH.ShowFull, AH.CurrentPage, AH.CompanionKey
+-- et AH.Companion les remplacent)
+
+ns.Every(0.25, function() tick() end, "HV : compagnon", "hv")
+
+-- reglages (section HV des options) : compagnon, ouverture sur notre onglet
+ns.AHPanelHooks = ns.AHPanelHooks or {}
+table.insert(ns.AHPanelHooks, function(panel, form)
+    form:Header(L.AHF_SEC)
+    form:Check(L.AHF_OPT_COMPANION, function()
         local o = opts()
-        if not o then return end
-        o.shown = not (side and side:IsShown())
-        if not o.shown and side then side:Hide() end
-        acc = 0
+        return o and o.companion
+    end, function(v)
+        local o = opts()
+        if o then o.companion = v and true or false end
         tick()
     end)
-    b:SetHeight(20)
-    b:SetPoint("RIGHT", bar, "LEFT", -4, 0)
-    b:HookScript("OnEnter", function(self)
-        local t = ns.Tooltip(self, "ANCHOR_TOP")
-        t:AddLine(ns.TITLE or "CorpUI")
-        t:AddLine(L.AHP_TOGGLE_TIP, 1, 1, 1, true)
-        t:Show()
+    form:Check(L.AHF_OPT_OPEN, function()
+        local f = AH.FullDB and AH.FullDB()
+        return f and f.open
+    end, function(v)
+        local f = AH.FullDB and AH.FullDB()
+        if f then f.open = v and true or false end
     end)
-    b:HookScript("OnLeave", function() ns.HideTooltip() end)
-    bar.sideButton = b
 end)
 
--- tableau de bord de test (bancs hors jeu)
+-- bancs hors jeu
 AH._tick = tick

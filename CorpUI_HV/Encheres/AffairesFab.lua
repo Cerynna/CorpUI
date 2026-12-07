@@ -1,6 +1,6 @@
 --[[--------------------------------------------------------------------------
-    CorpUI - module Encheres : affaires "fabrication -> marchand"
-    (troisieme liste de l onglet Affaires, Affaires.lua)
+    CorpUI - module Encheres : bons plans "fabrication -> marchand"
+    (sous-entree "fab" de la page Bons plans, Affaires.lua)
 
     12/11 : les recettes dont les composants, achetes a l HV (echelle des
     prix du dernier releve) ou chez un marchand (fils, sel, fioles...),
@@ -18,9 +18,17 @@
         apprises ou non : la ligne dit qui la connait, sinon le metier
         (option de l onglet : mes metiers seulement) ;
       - composants : prix de l HV de moins de N minutes (reglage de
-        l onglet), sinon pas d affaire ; ceux du marchand sont illimites.
-    Clic : liste d achats des composants (onglet Achats : quantites et
-    prix max) ; clic droit : recette ignoree (Affaires.lua).
+        la page), sinon pas d affaire ; ceux du marchand sont illimites.
+    Page Bons plans (Affaires.lua) : tableau (F.WhoText : qui la connait),
+    bandeau de detail (F.Title, F.Sub, F.Lines, F.Bars : cout d une
+    fabrication, la 1re, en moyenne, la derniere, contre le prix
+    marchand), boutons : « Chercher dans l HV » (F.Feeds : un fil d achat
+    par composant a prendre a l HV, l un apres l autre), « Liste
+    d achats » (F.Shop : liste des composants, quantites et prix max,
+    dans Listes d achats ; la page reste, un message le dit, comme les
+    autres ajouts a une liste), « Ignorer » (recette ignoree). Maj-clic
+    sur une ligne : F.Feeds (comme « Chercher dans l HV ») ; double-clic :
+    F.Shop ; clic droit : recette ignoree.
     Demande le module Metiers (CorpUI_Metiers) pour les recettes.
 ----------------------------------------------------------------------------]]
 
@@ -306,29 +314,113 @@ local function duration(s)
 end
 
 ---------------------------------------------------------------------------
--- Affichage (lignes, infobulle, liste d achats)
+-- Affichage (tableau, bandeau, infobulle, fil d achat, liste d achats)
 ---------------------------------------------------------------------------
+
+local GRAY = "|cff9d98a8"
+local GREEN = { 0.31, 0.75, 0.40 }      -- barres (AH.TINT.up)
+-- vert des gains (AH.TINT.good, Widgets.lua), en code
+local GOOD_HEX = (AH.Hex and AH.TINT and AH.Hex(AH.TINT.good)) or "|cff70e08a"
+local GOOD_RGB = (AH.TINT and AH.TINT.good) or { 0.44, 0.88, 0.54 }
+
+-- qui la connait (vert), sinon le metier (gris)
+function F.WhoText(d)
+    if d.who then return GOOD_HEX .. table.concat(d.who, ", ") .. "|r" end
+    return "|cff9d9d9d" .. F.ProfName(d.skill) .. "|r"
+end
 
 -- ligne courte : qui la connait (ou le metier), prix marchand, cout, serie
 function F.RowText(d)
     local M = AH.Money
+    return F.WhoText(d) .. "|cff9d9d9d · |r" .. GOOD_HEX .. string.format(L.FAB_ROW_PNJ, M(d.ref)) .. "|r|cff9d9d9d · "
+        .. string.format(L.FAB_ROW_COST, M(d.unit), d.q) .. "|r"
+end
+
+-- bandeau : titre (objet fabrique, nombre par fabrication), sous-titre
+function F.Title(d)
+    local t = AH.ItemLabel(d.id)
+    if (d.count or 1) > 1 then t = t .. " ×" .. d.count end
+    return t
+end
+
+function F.Sub(d)
+    local roi = math.floor((d.roi or 0) + 0.5)
     local who
     if d.who then
-        who = "|cff6be070" .. table.concat(d.who, ", ") .. "|r"
+        who = string.format(L.FAB_TIP_KNOWN, table.concat(d.who, ", "))
     else
-        who = "|cff9d9d9d" .. F.ProfName(d.skill) .. "|r"
+        who = string.format(L.FAB_KIND_UNKNOWN, F.ProfName(d.skill))
     end
-    return who .. "|cff9d9d9d · |r|cff6be070" .. string.format(L.FAB_ROW_PNJ, M(d.ref)) .. "|r|cff9d9d9d · "
-        .. string.format(L.FAB_ROW_COST, M(d.unit), d.q) .. "|r"
+    return string.format(L.FAB_KIND, roi) .. " · " .. who
+end
+
+-- motif de l arret de la serie (ou temps de recharge)
+local function stopText(d)
+    if d.cd then return string.format(L.FAB_STOP_CD, duration(d.cd)) end
+    return L["FAB_STOP_" .. string.upper(tostring(d.stop or ""))] or ""
+end
+
+-- lignes du bandeau : pourquoi, revente, arret de la serie
+function F.Lines(d)
+    local M = AH.Money
+    local why = string.format(L.FAB_WHY, M(d.ref), M(d.unit), M(d.last))
+    local calc = string.format(L.FAB_CALC, d.q, M(d.ref), M(d.ref * d.q), M(d.cost))
+    return { GRAY .. L.DEAL_WHY .. "|r " .. why, GRAY .. L.DEAL_RESELL .. "|r " .. calc, GRAY .. stopText(d) .. "|r" }
+end
+
+-- au moins un composant a prendre a l HV
+function F.HasAH(d)
+    for _, p in ipairs(d.parts or {}) do
+        if (p.ah or 0) > 0 then return true end
+    end
+    return false
+end
+
+-- echelle du bandeau : cout d une fabrication (1re, moyenne, derniere)
+-- contre ce que paie le marchand (ligne). Rend la liste, les options de
+-- AH.Bars, le titre, la legende gauche et la legende droite.
+function F.Bars(d)
+    local M = AH.Money
+    local avg = (d.q or 0) > 0 and d.cost / d.q or d.unit
+    local list = {
+        { v = d.unit, color = GREEN, tip = string.format(L.FAB_BAR_FIRST, M(d.unit)) },
+        { v = avg, color = GREEN, tip = string.format(L.FAB_BAR_AVG, M(avg)) },
+        { v = d.last, color = GREEN, tip = string.format(L.FAB_BAR_LAST, M(d.last)) },
+    }
+    local right = string.format(L.FAB_BARS_LINE, M(d.ref))
+    local top = math.max(d.ref or 0, d.last or 0, d.unit or 0)
+    return list, { min = 0, max = top * 1.1, line = d.ref, lineTip = right },
+        L.FAB_BARS_CAPTION, string.format(L.FAB_BARS_COST, d.q), right
+end
+
+-- fils d achat (AH.StartFeed) : un par composant a prendre a l HV, dans
+-- l ordre de la recette ; chacun donne les suivants (nextFn)
+function F.Feeds(d)
+    local out = {}
+    local label = string.format(L.FAB_FEED, AH.ItemLabel(d.id))
+    for _, p in ipairs(d.parts or {}) do
+        if (p.ah or 0) > 0 then
+            out[#out + 1] = { id = p.item, qty = p.ah, max = math.ceil(p.top or 0), label = label,
+                              source = "deals", page = "deals", sub = "fab" }
+        end
+    end
+    for i, f in ipairs(out) do
+        f.nextFn = function()
+            local rest = {}
+            for j = i + 1, #out do rest[#rest + 1] = out[j] end
+            return rest
+        end
+    end
+    return out
 end
 
 -- lignes de l infobulle (format de AH.ItemTip : { texte, r, g, b })
 function F.TipLines(d)
     local M = AH.Money
     local out = {}
-    out[#out + 1] = { string.format(L.FAB_TIP_HEAD, M(d.ref), F.ProfName(d.skill)), 0.42, 0.88, 0.46 }
+    out[#out + 1] = { string.format(L.FAB_TIP_HEAD, M(d.ref), F.ProfName(d.skill)), GOOD_RGB[1], GOOD_RGB[2], GOOD_RGB[3] }
     if d.who then
-        out[#out + 1] = { string.format(L.FAB_TIP_KNOWN, table.concat(d.who, ", ")), 0.42, 0.88, 0.46 }
+        out[#out + 1] = { string.format(L.FAB_TIP_KNOWN, table.concat(d.who, ", ")), GOOD_RGB[1], GOOD_RGB[2], GOOD_RGB[3] }
     else
         out[#out + 1] = { string.format(L.FAB_TIP_UNKNOWN, d.yellow or 0, d.gray or 0), 1, 0.6, 0.25 }
         local ranks = {}
@@ -351,9 +443,10 @@ function F.TipLines(d)
     return out
 end
 
--- clic : liste d achats "-> marchand : objet" (onglet Achats) avec ce qu il
--- faut prendre a l HV (quantite de la serie, prix max = le plus cher
--- compte) ; ce qui vient d un marchand est annonce dans le chat
+-- liste d achats "-> marchand : objet" (choisie dans Listes d achats ; la
+-- page reste, comme les autres ajouts a une liste : le message le dit) avec
+-- ce qu il faut prendre a l HV (quantite de la serie, prix max = le plus
+-- cher compte) ; ce qui vient d un marchand est annonce dans le chat
 function F.Shop(d)
     local s = AH.ShopDB and AH.ShopDB()
     if not s then return end
@@ -376,5 +469,5 @@ function F.Shop(d)
     local msg = string.format(L.FAB_LIST_DONE, name, d.q)
     if #fromVendor > 0 then msg = msg .. " " .. string.format(L.FAB_LIST_VENDOR, table.concat(fromVendor, ", ")) end
     ns.Say(msg)
-    if AH.SelectTab then AH.SelectTab("buy") end
+    if AH.Refresh then AH.Refresh("shop") end
 end

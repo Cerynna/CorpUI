@@ -184,7 +184,9 @@ AH.MailTakeGold = start
 -- Volet
 ---------------------------------------------------------------------------
 
-local KIND = { sale = { "BOOK_K_SALE", "6be070" }, buy = { "BOOK_K_BUY", "ff9060" },
+-- vert des ventes : AH.TINT.good (Widgets.lua), en "rrggbb"
+local SALE_RRGGBB = ((AH.Hex and AH.TINT and AH.TINT.good and AH.Hex(AH.TINT.good)) or "|cff70e08a"):sub(5)
+local KIND = { sale = { "BOOK_K_SALE", SALE_RRGGBB }, buy = { "BOOK_K_BUY", "ff9060" },
                expired = { "BOOK_K_EXPIRED", "9d9d9d" }, cancel = { "BOOK_K_CANCEL", "9d9d9d" } }
 
 local function buildSide()

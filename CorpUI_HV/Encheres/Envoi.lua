@@ -23,6 +23,8 @@ if CorpUI and next(ns) == nil then ns = CorpUI end   -- espace de noms du noyau 
 local L = ns.L
 local C = ns.COLORS
 local AH = ns.AH
+-- coche verte des listes (vert des gains, AH.TINT.good de Widgets.lua)
+local CHECK_HEX = (AH.Hex and AH.TINT and AH.TINT.good and AH.Hex(AH.TINT.good)) or "|cff70e08a"
 
 local issecret = issecretvalue or function() return false end
 local num, str, call, field = AH.num, AH.str, AH.call, AH.field
@@ -458,7 +460,7 @@ table.insert(ns.AHPanelHooks, function(panel, form)
         for _, opt in ipairs(AH.ClassOptions and AH.ClassOptions() or {}) do
             if opt.value ~= "none" then
                 local on = r and type(r.cats) == "table" and r.cats[opt.value]
-                out[#out + 1] = { value = opt.value, text = (on and "|cff6be070✓|r " or "   ") .. opt.text }
+                out[#out + 1] = { value = opt.value, text = (on and (CHECK_HEX .. "✓|r ") or "   ") .. opt.text }
             end
         end
         return out
