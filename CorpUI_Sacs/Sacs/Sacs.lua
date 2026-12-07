@@ -547,6 +547,8 @@ end
 -- dans ses donnees) : nombre a saisir, - / + (Maj : 5 par 5), +5, moitie,
 -- molette, Entree pour valider, Echap pour annuler ; la partie choisie passe au
 -- curseur (C_Container.SplitContainerItem), a poser ou l on veut.
+-- Discussion ouverte, ou en combat : le bouton du jeu s en charge (plus bas,
+-- routeShift) ; insertLink ne sert plus qu aux autres saisies.
 ---------------------------------------------------------------------------
 
 local function insertLink(link)
@@ -683,6 +685,79 @@ local function modifiedClick(self)
 end
 ns.BagsModifiedClick = modifiedClick
 
+---------------------------------------------------------------------------
+-- Maj + clic par un bouton de sac du jeu. Le jeu marque le texte qu un
+-- addon met dans la zone de saisie : en combat (instance), le message qui
+-- le contient est refuse (07/12 : "CorpUI_Sacs a tente d appeler
+-- SendChatMessage", lien insere par insertLink). Le lien doit y arriver par
+-- le code du jeu. Sous chaque case des sacs, un bouton du modele du jeu
+-- (ContainerFrameItemButtonTemplate), invisible et sans souris : l action
+-- securisee "click" le clique au Maj + clic, et son code met le lien (ou
+-- ouvre son partage de pile). Son sac est l ID de son parent et sa case son
+-- ID (GetBagID du jeu : self.bagID or parent:GetID(), comme Bagnon) : aucun
+-- champ ecrit par l addon n est lu sur ce chemin.
+-- Hors combat, PreClick choisit : discussion ouverte -> bouton du jeu ;
+-- sinon notre partage de pile (ou le lien dans une macro, a l HV...). En
+-- combat (attributs figes) : toujours le bouton du jeu.
+---------------------------------------------------------------------------
+
+-- une saisie de discussion est ouverte (discussion, Communautes)
+local function chatOpen()
+    local U = ChatFrameUtil
+    local get = (U and U.GetActiveWindow) or ChatEdit_GetActiveWindow
+    if type(get) == "function" then
+        local ok, w = pcall(get)
+        if ok and w then return true end
+    end
+    local cf = rawget(_G, "CommunitiesFrame")
+    local eb = type(cf) == "table" and cf.ChatEditBox
+    if type(eb) == "table" and type(eb.HasFocus) == "function" then
+        local ok, v = pcall(eb.HasFocus, eb)
+        if ok and v == true then return true end
+    end
+    return false
+end
+
+local proxyBags = {}   -- sac -> parent des boutons du jeu (ID = sac)
+local function proxyFor(b)
+    if b.proxy ~= nil then return b.proxy or nil end
+    b.proxy = false
+    local holder = proxyBags[b.bag]
+    if not holder then
+        holder = CreateFrame("Frame", nil, UIParent)
+        holder:SetID(b.bag)
+        holder:SetSize(1, 1)
+        holder:SetPoint("TOPLEFT")
+        proxyBags[b.bag] = holder
+    end
+    local ok, p = pcall(CreateFrame, "ItemButton", nil, holder, "ContainerFrameItemButtonTemplate")
+    if not ok or type(p) ~= "table" then
+        ok, p = pcall(CreateFrame, "Button", nil, holder, "ContainerFrameItemButtonTemplate")
+    end
+    if not ok or type(p) ~= "table" or type(p.Click) ~= "function" then return nil end
+    p:SetID(b.slot)
+    p:EnableMouse(false)
+    p:SetAlpha(0)
+    -- sur la case : le partage de pile du jeu s ouvre a cote d elle
+    p:ClearAllPoints()
+    p:SetAllPoints(b)
+    p:Show()
+    b.proxy = p
+    return p
+end
+
+-- route du Maj + clic (hors combat : attributs securises). viaGame : par le
+-- bouton du jeu ; le clic droit jamais chez un PNJ (Maj + clic droit sur un
+-- objet a butin l utilise : vendu chez le marchand, meme verrouille)
+local function routeShift(b, viaGame)
+    local p = viaGame and proxyFor(b) or nil
+    local right = (p and not atNPC()) and p or nil
+    b:SetAttribute("shift-type1", p and "click" or "")
+    b:SetAttribute("shift-clickbutton1", p)
+    b:SetAttribute("shift-type2", right and "click" or "")
+    b:SetAttribute("shift-clickbutton2", right)
+end
+
 -- Ctrl + clic droit (Ctrl + clic gauche verrouille) : l objet dans la
 -- cabine d essayage : equipement, monture ou mascotte (DressUpLink du jeu
 -- les essaie tour a tour) ; rien d autre n est fait
@@ -709,10 +784,9 @@ local function createItemButton(parent, bag, slot, secure, name, size)
         -- clic droit securise "utiliser" (marche en combat), sauf chez un PNJ
         b:SetAttribute("type2", atNPC() and "" or "item")
         b:SetAttribute("item", bag .. " " .. slot)
-        -- Maj + clic : aucune action securisee (partager la pile, lien),
-        -- jamais "utiliser" (Maj + clic droit mangeait la nourriture)
-        b:SetAttribute("shift-type1", "")
-        b:SetAttribute("shift-type2", "")
+        -- Maj + clic : le bouton du jeu (lien, partage), jamais "utiliser"
+        -- (Maj + clic droit mangeait la nourriture)
+        routeShift(b, true)
         -- Ctrl + clic droit : cabine d essayage seulement, jamais utiliser
         -- ni vendre (l attribut avec le modificateur passe avant type2)
         b:SetAttribute("ctrl-type2", "")
@@ -795,6 +869,12 @@ local function createItemButton(parent, bag, slot, secure, name, size)
     if secure then
         b:SetScript("PreClick", function(self, button, down)
             if InCombatLockdown() then return end
+            -- Maj + clic : bouton du jeu si une discussion attend le lien,
+            -- sinon a nous (partage de pile) ; remis au jeu par PostClick
+            if IsShiftKeyDown() and (button == "LeftButton" or button == "RightButton") then
+                routeShift(self, chatOpen())
+                return
+            end
             -- clic droit chez un PNJ (marchand, banque, courrier, HV,
             -- echange) : par le bouton du sac du jeu (le jeu ouvre ses sacs
             -- a ces endroits) ; son code vend, depose, joint ou utilise
@@ -859,6 +939,11 @@ local function createItemButton(parent, bag, slot, secure, name, size)
         -- l action laissee la ne vendra pas un objet verrouille arrive
         -- depuis dans cette case.
         b:SetScript("PostClick", function(self, button, down)
+            -- Maj + clic : de nouveau au bouton du jeu, pret pour le combat
+            if not InCombatLockdown() and (button == "LeftButton" or button == "RightButton")
+                and self:GetAttribute("shift-type1") ~= "click" then
+                routeShift(self, true)
+            end
             -- en combat : l action laissee la, notee pour /corp sacs diag
             if button == "RightButton" and not down and InCombatLockdown() then
                 local npc = {}
@@ -875,10 +960,12 @@ local function createItemButton(parent, bag, slot, secure, name, size)
     -- partage ; Ctrl : verrouiller (gauche), cabine d essayage (droit)
     b:HookScript("OnClick", function(self, button, down)
         if IsShiftKeyDown() and (button == "LeftButton" or button == "RightButton") then
-            -- une seule fois par clic (au relachement)
+            -- une seule fois par clic (au relachement) ; rien si le bouton
+            -- du jeu s en est charge (action securisee "click")
             if not down then
                 self.targeting = nil
-                modifiedClick(self)
+                local k = (button == "RightButton") and "shift-type2" or "shift-type1"
+                if self:GetAttribute(k) ~= "click" then modifiedClick(self) end
             end
             return
         end
@@ -1816,6 +1903,8 @@ local function applyContext()
         b:SetAttribute("type2", use)
         b:SetAttribute("clickbutton2", nil)
         b:SetAttribute("type1", nil)
+        -- Maj + clic au bouton du jeu (clic droit : pas chez un PNJ)
+        routeShift(b, true)
         b.viaBlizzard, b.secureUse, b.emptyOff, b.targeting = false, use == "item", nil, nil
     end
 end
@@ -2129,6 +2218,13 @@ ns.RegisterModule({
             for t, n in pairs(count) do parts[#parts + 1] = t .. " " .. n end
             table.sort(parts)
             ns.Say("  clic droit des cases : " .. (#parts > 0 and table.concat(parts, ", ") or "aucune case"))
+            -- Maj + clic : cases servies par un bouton du jeu (lien en combat)
+            local viaGame, total = 0, 0
+            for _, b in pairs(buttons) do
+                total = total + 1
+                if b:GetAttribute("shift-type1") == "click" then viaGame = viaGame + 1 end
+            end
+            ns.Say(string.format("  Maj + clic par le bouton du jeu : %d / %d cases", viaGame, total))
             local last = lastCombatClick
             if last then
                 local a = last.action
