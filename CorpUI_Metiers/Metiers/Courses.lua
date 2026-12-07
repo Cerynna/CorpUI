@@ -25,7 +25,9 @@
       - hotel des ventes : loupe = le nom dans la barre de recherche de
         Blizzard, et C_AuctionHouse.SendBrowseQuery seulement si la liste
         des resultats est a l ecran (sinon le joueur clique Rechercher) ;
-        aucun achat ;
+        la vue plein format de CorpUI_HV, si elle couvre l HV, est fermee
+        d abord ; aucun achat. Pendant cette vue, la fenetre a part passe
+        au-dessus d elle et des sacs (applyWinLevel) ;
       - cout HV estime de chaque ligne a acheter et leur total (echelle
         des prix du module Encheres, option ahProfit) ; une fourniture au
         prix marchand connu (fils, sel, flux, fioles...) compte a ce prix.
@@ -47,6 +49,15 @@ local function visible(f)
     if type(f) ~= "table" or not f.IsVisible then return false end
     local ok, v = pcall(f.IsVisible, f)
     return ok and yes(v)
+end
+
+-- vue plein format de CorpUI_HV (onglet « CorpUI » de l HV) a l ecran :
+-- AH.FullShown par pcall (faux si le module est absent ou en erreur)
+local function ahFullShown()
+    local AH = type(ns.AH) == "table" and ns.AH or nil
+    if not (AH and type(AH.FullShown) == "function") then return false end
+    local ok, on = pcall(AH.FullShown)
+    return ok and yes(on)
 end
 
 local function itemLabel(id)
@@ -395,6 +406,11 @@ function M.SearchAH(id)
     local ahf = _G.AuctionHouseFrame
     local sbar = field(ahf, "SearchBar")
     if not visible(sbar) then ns.Say(L.SHOP_AH_BUY_TAB) return end
+    -- leur barre est la (Acheter), mais peut-etre sous la vue plein format
+    -- de CorpUI_HV, qui couvre l HV sans rien cacher chez Blizzard : on la
+    -- ferme (le clic sur la loupe est un evenement materiel), comme
+    -- AH.Search, pour que le nom tape et les resultats se voient
+    if ahFullShown() and type(ns.AH.ShowFull) == "function" then pcall(ns.AH.ShowFull, false) end
     local box = field(sbar, "SearchBox")
     if type(box) == "table" and box.SetText then pcall(box.SetText, box, name) end
     -- la barre de recherche est aussi la sur la fiche d un objet (modes
@@ -962,11 +978,56 @@ end
 local win
 local autoShown = false
 
+-- Niveau de la fenetre (strate HIGH, niveau de base d un cadre neuf). La
+-- vue plein format de CorpUI_HV (HIGH, niveau de l HV + 10, ns.AHFollow)
+-- la couvrirait si le joueur l a posee sur l HV, et les sacs de CorpUI
+-- (HIGH, HV + 30 pendant la vue) aussi. Tant que la vue est a l ecran :
+-- niveau de AuctionHouseFrame (lu par pcall, jamais change) + 40, au plus
+-- 9600, au-dessus de la vue et des sacs (ses enfants suivent). Le reste du
+-- temps : niveau de base, comme avant la refonte (le compagnon de l HV,
+-- HV + 10, reste au-dessus d elle ; sacs au meme niveau). Rien de protege
+-- dedans : permis en combat (garde-fou : jamais si le cadre l etait).
+-- Releve a l affichage, toutes les 0,15 s tant qu elle est affichee (l HV,
+-- toplevel, monte au clic ; la vue s ouvre et se ferme) et a la fermeture
+-- de l HV. Niveau de l HV illisible : rien ne bouge.
+local WIN_OVER_AH, WIN_LEVEL_MAX = 40, 9600
+local winBase
+local function frameLevel(f)
+    if type(f) ~= "table" or type(f.GetFrameLevel) ~= "function" then return nil end
+    local ok, lvl = pcall(f.GetFrameLevel, f)
+    return ok and num(lvl) or nil
+end
+local function applyWinLevel()
+    if not (win and winBase) then return end
+    if InCombatLockdown() then
+        local ok, prot = pcall(win.IsProtected, win)
+        if not ok or issecret(prot) or prot then return end
+    end
+    local want = winBase
+    if M.ahOpen and ahFullShown() then
+        local lvl = frameLevel(rawget(_G, "AuctionHouseFrame"))
+        if not lvl then return end
+        want = math.max(winBase, math.min(WIN_LEVEL_MAX, lvl + WIN_OVER_AH))
+    end
+    if frameLevel(win) ~= want then win:SetFrameLevel(want) end
+end
+local winSince = 0
+local function winTick(_, dt)
+    winSince = winSince + (num(dt) or 0)
+    if winSince < 0.15 then return end
+    winSince = 0
+    applyWinLevel()
+end
+
 local function buildWindow()
     local db = M.DB()
     win = CreateFrame("Frame", "CorpUIShopping", UIParent)
     win:SetSize(290, 400)
     win:SetFrameStrata("HIGH")
+    -- niveau de base (vue plein format fermee) : celui du cadre neuf
+    winBase = frameLevel(win)
+    win:SetScript("OnShow", applyWinLevel)
+    win:SetScript("OnUpdate", winTick)
     win:SetClampedToScreen(true)
     win:SetMovable(true)
     win:EnableMouse(true)
@@ -1008,18 +1069,57 @@ local function shown(f)
     return ok and v == true
 end
 
+-- echelle effective d un cadre, lue par pcall (nil si illisible ou secrete)
+local function effScale(f)
+    if type(f) ~= "table" then return nil end
+    local ok, s = pcall(f.GetEffectiveScale, f)
+    s = ok and num(s)
+    if s and s > 0 then return s end
+end
+
+-- hotel des ventes : cadre ou se coller et ecart (unites de la fenetre).
+-- Compagnon de CorpUI_HV (CorpUIAuctionSide) affiche : a sa droite. Sinon,
+-- HV ouvert et compagnon prevu (AH.CompanionReserved : reglage coche) : a
+-- droite de l HV, apres la place du compagnon (span, en unites de l HV,
+-- ramene a l echelle de la fenetre ; 1 si une echelle est illisible),
+-- pour ne pas sauter quand il apparait. Sinon (ou CorpUI_HV absent) :
+-- contre l HV. Calcule une fois, a l ouverture d office (pas a chaque
+-- changement d onglet de Blizzard).
+local function ahHost()
+    local ahf = _G.AuctionHouseFrame
+    local AH = type(ns.AH) == "table" and ns.AH or nil
+    local comp = _G.CorpUIAuctionSide
+    if AH and type(AH.Companion) == "function" then
+        local ok, f = pcall(AH.Companion)
+        if ok and type(f) == "table" then comp = f end
+    end
+    if visible(comp) then return comp, 8 end
+    if AH and visible(ahf) and type(AH.CompanionReserved) == "function" then
+        local ok, reserved, span = pcall(AH.CompanionReserved)
+        span = (ok and reserved == true) and num(span) or nil
+        if span then
+            local a, w = effScale(ahf), effScale(win)
+            return ahf, span * ((a and w) and (a / w) or 1) + 8
+        end
+    end
+    return ahf, 8
+end
+
 -- place par defaut (jamais deplacee) : contre la fenetre ouverte, a droite
--- (hotel des ventes, ou son volet CorpUI s il est ouvert ; marchand,
+-- (hotel des ventes, ou son compagnon CorpUI, affiche ou prevu ; marchand,
 -- banque CorpUI ou de Blizzard)
 local function placeAuto()
     local db = M.DB()
     if db.shopWin.x then return end
-    local ahHost = shown(_G.CorpUIAuctionSide) and _G.CorpUIAuctionSide or _G.AuctionHouseFrame
-    local host = (M.ahOpen and ahHost) or (M.merchantOpen and _G.MerchantFrame)
-        or (M.bankOpen and ((shown(_G.CorpUIBank) and _G.CorpUIBank) or _G.BankFrame))
+    local host, dx
+    if M.ahOpen then host, dx = ahHost() end
+    if not host then
+        host, dx = (M.merchantOpen and _G.MerchantFrame)
+            or (M.bankOpen and ((shown(_G.CorpUIBank) and _G.CorpUIBank) or _G.BankFrame)), 8
+    end
     if not shown(host) then return end
     win:ClearAllPoints()
-    win:SetPoint("TOPLEFT", host, "TOPRIGHT", 8, 0)
+    win:SetPoint("TOPLEFT", host, "TOPRIGHT", dx, 0)
 end
 
 -- a l ouverture d un marchand, de la banque, de l hotel des ventes ; pas si
@@ -1215,6 +1315,8 @@ ev:SetScript("OnEvent", function(_, event)
     elseif event == "AUCTION_HOUSE_CLOSED" then
         M.ahOpen = false
         autoHide()
+        -- fenetre gardee ouverte : niveau de base tout de suite
+        applyWinLevel()
         M.Changed()
     elseif event == "PLAYER_REGEN_DISABLED" then
         if pulling then finishPull("stop") end

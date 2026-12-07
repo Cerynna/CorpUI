@@ -20,7 +20,10 @@
 
     Ouverture : les touches des sacs (B, Maj+B...) cliquent un bouton
     securise qui ouvre/ferme notre sac, meme en combat. Ouvert
-    automatiquement chez un marchand, a la banque, au courrier.
+    automatiquement chez un marchand, a la banque, au courrier. Vue plein
+    format de CorpUI_HV a l ecran : le sac passe au-dessus d elle (niveau
+    releve hors combat, applyLevel) ; le reste du temps, niveau de base
+    (le compagnon de l HV reste au-dessus des sacs, comme l ancien volet).
     Les sacs de Blizzard sont ranges dans un parent cache (option).
     Les boutons d objets, les titres de blocs et l habillage de la fenetre
     sont partages avec la fenetre de banque (ns.BagsShared, Banque.lua).
@@ -1579,12 +1582,54 @@ local function ghostDrag(f, start)
     ghostUsed = true
 end
 
+-- Vue plein format de CorpUI_HV a l ecran (onglet « CorpUI » de l HV) :
+-- elle (strate HIGH, niveau de l HV + 10, ns.AHFollow) couvrirait les sacs
+-- (strate HIGH, niveau de base). Hors combat, le cadre des sacs passe
+-- au-dessus : niveau de AuctionHouseFrame (lu par pcall, jamais change)
+-- + 30, au plus 9500 ; ses enfants (blocs, cases, titres, recharges,
+-- boutons) suivent leur parent, et la fenetre de partage et le fantome du
+-- glisser sont en DIALOG. Seulement pendant la vue : HV ouvert sans elle
+-- (Acheter, Vendre, Ventes de Blizzard), niveau de base comme avant la
+-- refonte : le compagnon (CorpUIAuctionSide), notre onglet et la barre de
+-- scan (HIGH, HV + 10) restent au-dessus des sacs ; le compagnon est
+-- cache tant que la vue est ouverte. HV ferme, ou CorpUI_HV absent :
+-- niveau de base. Jamais en combat (boutons securises dedans : le cadre
+-- est protege) : le niveau suit a la sortie du combat. Niveau de l HV
+-- illisible : rien ne bouge.
+local OVER_AH, LEVEL_MAX = 30, 9500
+local baseLevel
+local function ahLevel()
+    local ahf = rawget(_G, "AuctionHouseFrame")
+    if type(ahf) ~= "table" or not isTrue(pcall(ahf.IsShown, ahf)) then return nil, false end
+    local ok, lvl = pcall(ahf.GetFrameLevel, ahf)
+    return ok and num(lvl) or nil, true
+end
+-- vue plein format a l ecran : AH.FullShown de CorpUI_HV, par pcall (faux
+-- si le module est absent ou en erreur)
+local function fullShown()
+    local AH = type(ns.AH) == "table" and ns.AH or nil
+    if not (AH and type(AH.FullShown) == "function") then return false end
+    return isTrue(pcall(AH.FullShown))
+end
+local function applyLevel()
+    if not (frame and baseLevel) or InCombatLockdown() then return end
+    local lvl, open = ahLevel()
+    local want = baseLevel
+    if open and fullShown() then
+        if not lvl then return end
+        want = math.max(baseLevel, math.min(LEVEL_MAX, lvl + OVER_AH))
+    end
+    if frame:GetFrameLevel() ~= want then frame:SetFrameLevel(want) end
+end
+
 local function build()
     db.pos = db.pos or { point = "BOTTOMRIGHT", x = -80, y = 120 }
     -- cadre securise : il porte la pile des blocs (RELAYOUT) et son
     -- deplacement en combat (appui / relachement)
     frame = CreateFrame("Frame", "CorpUIBags", UIParent, "SecureHandlerMouseUpDownTemplate,BackdropTemplate")
     frame:SetFrameStrata("HIGH")
+    -- niveau de base (HV ferme) : celui du cadre neuf
+    baseLevel = num(frame:GetFrameLevel())
     frame:SetSize(300, 300)
     ns.ApplyPos(frame, db.pos)
     frame:SetClampedToScreen(true)
@@ -1684,7 +1729,12 @@ local function build()
     moneyText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     moneyText:SetPoint("BOTTOMRIGHT", -12, 10)
 
-    frame:SetScript("OnShow", function() layout() end)
+    -- ouverture : au-dessus de la vue plein format si elle est a l ecran
+    -- (hors combat ; sinon au releve, a la sortie du combat)
+    frame:SetScript("OnShow", function()
+        applyLevel()
+        layout()
+    end)
 
     -- bouton d ouverture/fermeture, clique par les touches des sacs
     -- Il doit rester AFFICHE : un raccourci ne clique pas un bouton cache.
@@ -2018,6 +2068,10 @@ ev:SetScript("OnUpdate", function(_, dt)
     since = since + dt
     if since < 0.15 or not db or not db.enabled or not frame then return end
     since = 0
+    -- niveau du cadre : au-dessus de la vue plein format de l HV si elle
+    -- est a l ecran, sinon de base (hors combat ; change seulement s il le
+    -- faut ; suit l ouverture et la fermeture de la vue)
+    applyLevel()
     local open = blizzOpen()
     if open ~= lastBlizz and not InCombatLockdown() then
         lastBlizz = open
