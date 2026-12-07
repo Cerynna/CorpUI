@@ -491,6 +491,7 @@ local function typedPrice(f)
     end
     if any then return total end
 end
+AH.SellTyped = typedPrice   -- VenteSacs.lua : garde-fou du plancher avant « Vendre »
 
 ---------------------------------------------------------------------------
 -- Categories d objets (groupes : categorie suivie)

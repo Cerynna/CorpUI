@@ -20,25 +20,41 @@
       clic (gauche ou droit) : l objet dans la case de vente de Blizzard
                     (premiere pile libre) ; leur fenetre remplit d elle-meme
                     leur prix le plus bas, le conseil CorpUI s affiche au-
-                    dessus ; le clic « Mettre en vente » reste le leur ;
+                    dessus ;
       Alt-clic    : ne plus le proposer (CorpUIDB.auction.sell.bags.ignore,
                     pour tout le compte) ; lien « Ignores (n) » : la liste des
                     objets ignores, un clic les remet ;
       Ctrl-clic   : ses reglages de vente (page « Reglages de vente »).
     Bouton « Suivant › » : l objet suivant de la liste (ordre affiche,
-    filtre applique) dans la case de vente. Enchainer : Suivant, leur
-    « Mettre en vente », Suivant... Case de vente videe apres une vente et
-    objet encore dans les sacs : Suivant remet le meme (exemplaires
-    suivants) ; objet encore pose : le suivant de la liste. La liste se
-    relit apres un changement des sacs (BAG_UPDATE_DELAYED) ou une vente
-    creee, au plus deux fois par seconde.
+    filtre applique) dans la case de vente, sans vendre celui-ci. Case de
+    vente videe apres une vente et objet encore dans les sacs : Suivant
+    remet le meme (exemplaires suivants) ; objet encore pose : le suivant
+    de la liste.
+    Bouton « Vendre » (a gauche de Suivant) : un seul clic cree la vente de
+    l objet pose PAR LE BOUTON « Mettre en vente » DE BLIZZARD (leur prix,
+    leur quantite, leur duree), puis pose aussitot le suivant. Le suivant :
+    le meme objet s il en reste une autre pile (onglet des objets ; une
+    marchandise part en une seule vente), sinon la ligne d apres (jamais la
+    meme marchandise) ; objet pose hors de la liste : la premiere ligne d un
+    autre objet ; au bout de la liste, la vente part et rien n est pose.
+    Refus avant tout clic, avec un message : rien de pose ; leur bouton
+    grise (prix, quantite, depot) ; leur bouton marque contre les clics
+    scriptes (HasAccessConstraints, HasAnyForbiddenAspects : /click et
+    l action "click" le sauteraient sans rien dire) ; prix tape sous le
+    plancher CorpUI (AH.SellPlan, AH.SellTyped) : leur bouton reste la pour
+    vendre quand meme. Cas limite : quand Blizzard demande de confirmer
+    (prix loin du marche), la vente attend leur fenetre et le suivant est
+    deja pose ; en acceptant, leur code vend l ancien objet puis peut vider
+    la case : « Suivant › » le remet.
+    La liste se relit apres un changement des sacs (BAG_UPDATE_DELAYED) ou
+    une vente creee, au plus deux fois par seconde.
 
-    Pose dans la case de vente : jamais par l addon (ce client reserve la
-    mise en vente au code de Blizzard ; un objet pose par l addon marquerait
-    la vente, et la fonction des sacs du jeu lui est refusee a l HV). Comme
-    les sacs CorpUI (CorpUI_Sacs, clic droit a l HV, vu en jeu le 09/10) :
-    un bouton securise (SecureActionButtonTemplate) a l action "click"
-    clique, bouton droit, le bouton du sac de Blizzard
+    Pose et vente : jamais par l addon (ce client reserve la mise en vente
+    au code de Blizzard ; un objet pose par l addon marquerait la vente, et
+    la fonction des sacs du jeu lui est refusee a l HV). Comme les sacs
+    CorpUI (CorpUI_Sacs, clic droit a l HV, vu en jeu le 09/10) : un bouton
+    securise (SecureActionButtonTemplate) a l action "click" clique, bouton
+    droit, le bouton du sac de Blizzard
     (ContainerFrameUtil_GetItemButtonAndContainer : leurs sacs sont ouverts
     par le jeu a l HV) ; leur propre code pose l objet. Clic gauche aussi :
     attributs unit = "player" et helpbutton1 = "RightButton" (SecureTemplates :
@@ -46,6 +62,15 @@
     clickbutton2, clic droit transmis. Attributs poses au PreClick (hors
     combat seulement, cle sans modificateur : Alt / Ctrl / Maj ne declenchent
     rien de securise), effaces au PostClick.
+    « Vendre » : bouton securise a l action "macro", texte constant (K.MACRO)
+        /click CorpUIVenteRelaisVente
+        /click CorpUIVenteRelaisSuivant RightButton
+    vers deux relais securises nommes (1x1, transparents) : le premier a
+    l action "click" sur le bouton « Mettre en vente » de leur onglet, le
+    second celle de Suivant (bouton du sac, clic droit). Le meme clic
+    materiel passe donc par leur bouton, puis par leur sac. type1 de
+    « Vendre » et attributs des relais : poses au PreClick (hors combat,
+    toutes les gardes passees), effaces au PostClick et a l entree en combat.
 
     Cadres securises HORS du compagnon : un parent devient protege par ses
     enfants proteges, or le compagnon se cache et se replace seul (Panneau.lua,
@@ -54,10 +79,12 @@
       - l attrapeur, pose sur la ligne survolee (coordonnees ecran, hors
         combat), invisible sauf sa surbrillance ; infobulle de la ligne ;
         molette transmise au tableau ;
-      - « Suivant › », pose sur sa place dans le compagnon (un bouton a nous
-        dessous, meme aspect : en combat il dit pourquoi rien ne part).
+      - « Vendre » et « Suivant › », poses sur leur place dans le compagnon
+        (deux boutons a nous dessous, meme aspect : en combat ils disent
+        pourquoi rien ne part) ;
+      - les deux relais de « Vendre » (toujours montres avec le porteur).
     Strate, niveau et echelle : ceux du compagnon (lus, hors combat). Les
-    deux sont caches avec le compagnon (rappel hide de Vente.lua), a la
+    boutons sont caches avec le compagnon (rappel hide de Vente.lua), a la
     sortie d un combat si le compagnon n est plus la, et quand la liste
     passe aux objets ignores.
 
@@ -80,6 +107,7 @@ local K = {
     TITLE_H = 22,         -- en-tete : titre et liste des groupes
     NEXT_H = 22,          -- pied : prochain objet, ecartes, Suivant
     NEXT_W = 92,
+    POST_W = 80,          -- « Vendre », a gauche de Suivant
     GAP = 4,
     ROW_H = 20,           -- lignes serrees : le compagnon fait 340 px
     SELECT_W = 136,
@@ -88,12 +116,15 @@ local K = {
     LEVEL_UP = 40,        -- porteur : niveau du compagnon + 40
 }
 K.GRAY = (AH.TINT and AH.TINT.gray) or { 0.62, 0.60, 0.66 }
+-- « Vendre » : leur bouton par le premier relais, puis le suivant par le second
+K.RELAY_POST, K.RELAY_NEXT = "CorpUIVenteRelaisVente", "CorpUIVenteRelaisSuivant"
+K.MACRO = "/click " .. K.RELAY_POST .. "\n/click " .. K.RELAY_NEXT .. " RightButton"
 
 -- etat : all (entrees des sacs), by[id], rows (liste affichee), view
 -- ("bags" | "ignored"), lastId / lastIdx (dernier objet pose par la liste)
 local S = { all = {}, by = {}, rows = {}, dirty = true, at = -1e9, view = "bags", said = {} }
 local B = {}      -- nos cadres (dans le compagnon)
-local Z = {}      -- cadres securises (porteur, attrapeur, Suivant)
+local Z = {}      -- cadres securises (porteur, attrapeur, Suivant, Vendre et ses relais)
 
 local function hideTip() if ns.HideTooltip then ns.HideTooltip() end end
 
@@ -373,6 +404,7 @@ local function syncHolder()
         h:SetFrameStrata(strata)
         Z.catcher:SetFrameStrata(strata)
         Z.next:SetFrameStrata(strata)
+        Z.post:SetFrameStrata(strata)
     end
     local okL, lvl = pcall(side.GetFrameLevel, side)
     lvl = okL and num(lvl)
@@ -381,6 +413,7 @@ local function syncHolder()
         if h:GetFrameLevel() ~= want then
             h:SetFrameLevel(want)
             Z.next:SetFrameLevel(want + 1)
+            Z.post:SetFrameLevel(want + 1)
             Z.catcher:SetFrameLevel(want + 2)
         end
     end
@@ -421,6 +454,7 @@ local function secureHide()
     if not Z.holder or InCombatLockdown() then return end
     if Z.catcher:IsShown() then Z.catcher:Hide() end
     if Z.next:IsShown() then Z.next:Hide() end
+    if Z.post:IsShown() then Z.post:Hide() end
 end
 
 -- attrapeur sur une ligne du tableau
@@ -524,6 +558,171 @@ local function nextEnter(self)
     t:Show()
 end
 
+---------------------------------------------------------------------------
+-- « Vendre » : leur bouton « Mettre en vente », puis l objet suivant, dans
+-- le meme clic (action "macro" vers les deux relais)
+---------------------------------------------------------------------------
+
+-- objet pose dans leur onglet Vendre ({ frame, commodity, id, ... }) ou nil
+local function sellNow()
+    if not AH.SellItem then return nil end
+    local ok, it = pcall(AH.SellItem)
+    if ok and type(it) == "table" and it.id then return it end
+end
+
+-- objet a poser apres la vente de it : une autre pile du meme objet
+-- (onglet des objets ; la pile posee est verrouillee), sinon la ligne
+-- d apres ; objet pose hors de la liste : la premiere ligne d un autre objet
+local function postNext(it)
+    local rows = B.table and B.table:GetRows() or {}
+    local i = indexOf(rows, it.id)
+    if i then
+        if not it.commodity and freeStack(rows[i]) then return rows[i], i end
+        return rows[i + 1], i + 1
+    end
+    for j, r in ipairs(rows) do
+        if r.id ~= it.id then return r, j end
+    end
+end
+
+-- leur bouton refuse les clics scriptes : /click et l action "click" le
+-- sauteraient sans rien dire (memes tests que SecureTemplates)
+local function marked(b)
+    if type(b.HasAccessConstraints) ~= "function" then return true end
+    local ok, v = pcall(b.HasAccessConstraints, b)
+    if not ok or issecret(v) or v then return true end
+    local fa = Enum and Enum.ForbiddenAspect and Enum.ForbiddenAspect.ScriptedInput
+    if fa ~= nil and type(b.HasAnyForbiddenAspects) == "function" then
+        ok, v = pcall(b.HasAnyForbiddenAspects, b, fa)
+        if not ok or issecret(v) or v then return true end
+    end
+    return false
+end
+
+-- leur bouton « Mettre en vente », s il peut creer la vente
+local function postButton(it)
+    local pb = AH.field(it.frame, "PostButton")
+    if type(pb) ~= "table" or type(pb.IsEnabled) ~= "function" then return nil end
+    local ok, en = pcall(pb.IsEnabled, pb)
+    if ok and not issecret(en) and en == true then return pb end
+end
+
+-- prix tape sous le plancher CorpUI : le plancher, sinon nil
+local function underFloor(it)
+    local typed = AH.SellTyped and AH.SellTyped(it.frame)
+    if not (typed and typed > 0) then return nil end
+    local ok, p = pcall(AH.SellPlan, it.id, nil)
+    local floor = ok and type(p) == "table" and num(p.floor) or nil
+    if floor and typed < floor then return floor end
+end
+
+local function postDisarm()
+    if not Z.post then return end
+    Z.post:SetAttribute("type1", nil)
+    Z.relayPost:SetAttribute("type1", nil)
+    Z.relayPost:SetAttribute("clickbutton1", nil)
+    disarm(Z.relayNext)
+    Z.relayNext.cuiPending, Z.relayNext.cuiWhy = nil, nil
+end
+
+-- gardes, puis relais et macro armes (hors combat) ; self.cuiWhy : refus
+local function postPre(self)
+    if InCombatLockdown() then return end
+    postDisarm()
+    self.cuiWhy, self.cuiNext, self.cuiIdx, self.cuiFloor = nil, nil, nil, nil
+    if IsModifierKeyDown() or S.view ~= "bags" then
+        self.cuiWhy = "mod"
+        return
+    end
+    local it = sellNow()
+    if not it then
+        self.cuiWhy = "none"
+        return
+    end
+    local pb = postButton(it)
+    if not pb then
+        self.cuiWhy = "off"
+        return
+    end
+    if marked(pb) then
+        self.cuiWhy = "refused"
+        return
+    end
+    local floor = underFloor(it)
+    if floor then
+        self.cuiWhy, self.cuiFloor = "floor", floor
+        return
+    end
+    Z.relayPost:SetAttribute("type1", "click")
+    Z.relayPost:SetAttribute("clickbutton1", pb)
+    local e, idx = postNext(it)
+    arm(Z.relayNext, e)
+    self.cuiNext, self.cuiIdx = Z.relayNext.cuiPending, idx
+    self:SetAttribute("type1", "macro")
+end
+
+local function postPost(self)
+    if InCombatLockdown() then
+        say(L.SELLB_COMBAT)
+        return
+    end
+    local why = self.cuiWhy
+    if why == "none" then
+        say(L.SELLB_POST_NONE)
+    elseif why == "off" then
+        say(L.SELLB_POST_OFF)
+    elseif why == "refused" then
+        say(L.SELLB_POST_REFUSED)
+    elseif why == "floor" then
+        say(string.format(L.SELLB_POST_FLOOR, AH.Money(self.cuiFloor)))
+    elseif why == nil then
+        -- vente partie par leur bouton ; le suivant pose (ou pourquoi pas)
+        local nw = Z.relayNext.cuiWhy
+        if self.cuiNext then
+            placed(self.cuiNext, self.cuiIdx)
+        elseif nw == "nobags" then
+            say(L.SELLB_NOBAGS)
+        elseif nw == "none" then
+            say(L.SELLB_NEXT_END)
+        end
+        S.dirty = true
+    end
+    self.cuiNext = nil
+    postDisarm()
+end
+
+local function postEnter(self)
+    local t = ns.Tooltip(self, "ANCHOR_TOP")
+    local g = K.GRAY
+    t:AddLine(L.SELLB_POST_TITLE)
+    local it = sellNow()
+    if it then
+        local typed = AH.SellTyped and AH.SellTyped(it.frame)
+        t:AddLine(string.format(L.SELLB_POST_IS, AH.ItemLabel(it.id), (typed and typed > 0) and AH.Money(typed) or "—"), 1, 1, 1)
+        local e = postNext(it)
+        local nxt = e and ((e.name or AH.ItemLabel(e.id)) .. " ×" .. e.count) or L.SELLB_NEXT_END
+        t:AddLine(string.format(L.SELLB_POST_THEN, nxt), 1, 1, 1)
+    else
+        t:AddLine(L.SELLB_POST_NONE, 1, 1, 1, true)
+    end
+    t:AddLine(L.SELLB_POST_TIP, g[1], g[2], g[3], true)
+    t:AddLine(L.SELL_HINT, g[1], g[2], g[3], true)
+    t:Show()
+end
+
+-- relais de « Vendre » : bouton securise nomme (cible de /click), 1x1,
+-- transparent, montre avec le porteur (Click ne depend ni de la souris ni
+-- de l opacite ; sans action armee, un clic dessus ne fait rien)
+local function relay(h, name)
+    local r = CreateFrame("Button", name, h, "SecureActionButtonTemplate")
+    r:SetSize(1, 1)
+    r:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
+    r:SetAlpha(0)
+    r:RegisterForClicks("AnyUp")
+    r:SetAttribute("useOnKeyDown", false)
+    return r
+end
+
 -- boutons securises : unit "player" + helpbutton1 "RightButton" (clic
 -- gauche transmis en clic droit), action au relachement
 local function secureBase(b)
@@ -561,14 +760,35 @@ local function buildSecure()
     nb:HookScript("OnEnter", nextEnter)
     nb:HookScript("OnLeave", hideTip)
     nb:Hide()
-    Z.holder, Z.catcher, Z.next = h, c, nb
+    -- « Vendre » : macro constante, type1 seulement pendant son clic
+    local pb = ns.UI.Button(h, L.SELLB_POST, K.POST_W, nil, "SecureActionButtonTemplate")
+    pb:RegisterForClicks("LeftButtonUp")
+    pb:SetAttribute("useOnKeyDown", false)
+    pb:SetAttribute("type1", nil)
+    pb:SetAttribute("macrotext", K.MACRO)
+    pb:SetScript("PreClick", postPre)
+    pb:SetScript("PostClick", postPost)
+    pb:HookScript("OnEnter", postEnter)
+    pb:HookScript("OnLeave", hideTip)
+    pb:Hide()
+    Z.relayPost, Z.relayNext = relay(h, K.RELAY_POST), relay(h, K.RELAY_NEXT)
+    Z.holder, Z.catcher, Z.next, Z.post = h, c, nb, pb
     RegisterStateDriver(h, "visibility", "[combat] hide; show")
     syncHolder()
     return true
 end
 
--- hors combat : Suivant sur sa place, attrapeur sur sa ligne ; caches si
--- la liste n est plus a l ecran
+-- un bouton securise sur le notre, ou cache
+local function coverSlot(sb, slot)
+    if placeOver(sb, slot) then
+        if not sb:IsShown() then sb:Show() end
+    elseif sb:IsShown() then
+        sb:Hide()
+    end
+end
+
+-- hors combat : Vendre et Suivant sur leur place, attrapeur sur sa ligne ;
+-- caches si la liste n est plus a l ecran
 local function syncSecure()
     if not Z.holder or InCombatLockdown() then return end
     if not (B.sec:IsVisible() and S.view == "bags" and B.nextSlot:IsVisible()) then
@@ -576,11 +796,8 @@ local function syncSecure()
         return
     end
     syncHolder()
-    if placeOver(Z.next, B.nextSlot) then
-        if not Z.next:IsShown() then Z.next:Show() end
-    elseif Z.next:IsShown() then
-        Z.next:Hide()
-    end
+    coverSlot(Z.next, B.nextSlot)
+    coverSlot(Z.post, B.postSlot)
     local c = Z.catcher
     if c:IsShown() then
         local rf = c.cuiRow
@@ -605,6 +822,7 @@ local function paintHead()
     B.back:SetShown(ign)
     if not ign then B.group:Refresh() end
     B.nextSlot:SetShown(not ign)
+    B.postSlot:SetShown(not ign)
     B.ign:SetLabel(string.format(L.SELLB_IGNORED, n))
     B.ign:SetShown(not ign and n > 0)
 end
@@ -697,8 +915,8 @@ local function backClick()
     show()
 end
 
--- notre bouton sous Suivant : en combat (ou cadres securises pas encore
--- crees), il dit pourquoi rien ne part
+-- nos boutons sous Vendre et Suivant : en combat (ou cadres securises pas
+-- encore crees), ils disent pourquoi rien ne part
 local function slotClick()
     if InCombatLockdown() then
         say(L.SELLB_COMBAT)
@@ -777,16 +995,22 @@ function AH.SellBagsBuild(page)
     t:SetPoint("TOPLEFT", sec, "TOPLEFT", 0, -(K.TITLE_H + K.GAP))
     t:SetPoint("BOTTOMRIGHT", sec, "BOTTOMRIGHT", 0, K.NEXT_H + K.GAP)
     B.table = t
-    -- pied : prochain objet, ecartes, Suivant (notre bouton, le securise
-    -- se pose dessus)
+    -- pied : prochain objet, ecartes, Vendre, Suivant (nos boutons, les
+    -- securises se posent dessus)
     local slot = ns.UI.Button(sec, L.SELLB_NEXT, K.NEXT_W, slotClick)
     slot:SetHeight(K.NEXT_H)
     slot:SetPoint("BOTTOMRIGHT", sec, "BOTTOMRIGHT", 0, 0)
     slot:HookScript("OnEnter", nextEnter)
     slot:HookScript("OnLeave", hideTip)
     B.nextSlot = slot
+    local post = ns.UI.Button(sec, L.SELLB_POST, K.POST_W, slotClick)
+    post:SetHeight(K.NEXT_H)
+    post:SetPoint("RIGHT", slot, "LEFT", -K.GAP, 0)
+    post:HookScript("OnEnter", postEnter)
+    post:HookScript("OnLeave", hideTip)
+    B.postSlot = post
     local ign = AH.LinkButton(sec, "", ignClick)
-    ign:SetPoint("RIGHT", slot, "LEFT", -8, 0)
+    ign:SetPoint("RIGHT", post, "LEFT", -8, 0)
     ign:SetTip(L.SELLB_IGNORED_TIP)
     B.ign = ign
     local txt = AH.Text(sec, "GameFontHighlightSmall", "LEFT")
@@ -844,6 +1068,7 @@ ev:SetScript("OnEvent", function(_, event)
         if Z.holder and not InCombatLockdown() then
             disarm(Z.catcher)
             disarm(Z.next)
+            postDisarm()
             if Z.catcher:IsShown() then Z.catcher:Hide() end
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
