@@ -43,6 +43,25 @@
     point sur la carte chez le client, clic droit la commission et l objet
     (ou ses composants) dans la liste d achats "Commissions" (page Listes
     d achats). Aucun achat (interdit aux addons).
+    Regroupement (liste deroulante « Regrouper », db.writs.group : none,
+    npc, zone ; 07/12, idee de joueur : tout faire d un coup chez le meme
+    client) : rien (le tableau ci-dessus, inchange), par PNJ (le client a
+    qui on livre) ou par zone. Les filtres (niveau, recherche, cases,
+    bonus) passent avant. Une ligne d en-tete par groupe, en or : nom du
+    PNJ (celui du jeu s il est deja en cache, dans sa langue, par
+    C_TooltipInfo.GetHyperlink ; sinon le nom anglais des donnees, sinon
+    « PNJ <numero> »), zone, nombre de commissions, et pour celles a faire
+    (rang 1 : un prix, pas rendue aujourd hui) prix des commissions, cout
+    des objets, total et cout pour 100 rep. ; grisee s il n y en a aucune.
+    Ses commissions suivent. Les en-tetes se trient par la colonne choisie
+    (valeur du groupe), les commissions dans leur groupe comme sans
+    regroupement ; clients inconnus (un groupe par zone), puis scellees,
+    toujours en dernier. En-tete choisi : bandeau du groupe (commissions,
+    total, reputation, lieu) avec « Tout chercher » (fil d achat : les
+    commissions et objets a acheter du groupe, Ensuite = les suivants),
+    liste d achats (tout le groupe d un coup), point sur la carte chez le
+    PNJ. Raccourcis de l en-tete : Maj-clic tout chercher, Ctrl-clic carte,
+    clic droit liste d achats.
     Accueil (AH.AddSummary "writs", ordre 40) : tuile du meilleur prix pour
     100 rep. du jour, et tache "la moins chere du jour" (bouton : la page,
     Toutes, sans recherche, la ligne choisie ; clic sur la ligne de la
@@ -73,6 +92,9 @@ local RECOMPUTE = 5      -- page affichee : liste refaite toutes les 5 s (et aus
 local IDLE = 30          -- ailleurs (badge du menu, Accueil) : 30 s
 local IDLE_DIRTY = 15    -- ailleurs, apres un changement : 15 s (pas a chaque recherche a l HV)
 local FEED_NEXT = 5      -- commissions suivantes proposees au fil d achat
+local NAME_RETRY = 60    -- nom d un PNJ pas encore en cache : redemande au jeu au plus toutes les 60 s
+local TIP_KIDS = 8       -- commissions listees dans l infobulle d un groupe
+local GROUP_W = 110      -- liste deroulante « Regrouper »
 
 -- mesures (page de 614 x 492 ; maquette a l echelle 1,25)
 local ROW_H = AH.ROW_H or 24             -- ligne commune des tableaux (Widgets.lua)
@@ -137,7 +159,8 @@ local function recipesFor(item)
     return producers[item]
 end
 
--- reglages : db.writs = { bonus, tier, craft, hideDone, all, sortCol, sortDesc }
+-- reglages : db.writs = { bonus, tier, craft, hideDone, all, sortCol,
+-- sortDesc, group ("none", "npc", "zone") }
 local function opts()
     local db = AH.DB()
     if not db then return nil end
@@ -148,6 +171,7 @@ local function opts()
     if o.craft == nil then o.craft = true end
     if o.hideDone == nil then o.hideDone = false end
     if o.all == nil then o.all = false end
+    if o.group ~= "none" and o.group ~= "npc" and o.group ~= "zone" then o.group = "none" end
     return o
 end
 W.Opts = opts
@@ -787,6 +811,224 @@ function W.SearchItem(r)
 end
 
 ---------------------------------------------------------------------------
+-- Regroupement (par PNJ client ou par zone)
+---------------------------------------------------------------------------
+
+-- nom du client : celui du jeu (PNJ deja en cache, dans sa langue), sinon
+-- le nom anglais des donnees, sinon « PNJ <numero> » ; le jeu n est
+-- redemande qu au bout de NAME_RETRY s (un PNJ demande arrive en cache)
+local npcSeen, npcAsked = {}, {}
+
+local function firstLine(data) return data.lines[1].leftText end
+
+local function gameNpcName(id)
+    local fn = C_TooltipInfo and C_TooltipInfo.GetHyperlink
+    if type(fn) ~= "function" then return nil end
+    local ok, data = pcall(fn, string.format("unit:Creature-0-0-0-0-%d-0000000000", id))
+    if not ok or type(data) ~= "table" then return nil end
+    local ok2, txt = pcall(firstLine, data)
+    if not ok2 or issecret(txt) or type(txt) ~= "string" or txt == "" then return nil end
+    for _, k in ipairs({ "RETRIEVING_DATA", "UNKNOWN", "UNKNOWNOBJECT" }) do
+        if txt == str(rawget(_G, k)) then return nil end
+    end
+    return txt
+end
+
+function W.NpcName(id)
+    if not id then return nil end
+    local n = npcSeen[id]
+    if n then return n end
+    local now = GetTime()
+    if not npcAsked[id] or now - npcAsked[id] >= NAME_RETRY then
+        npcAsked[id] = now
+        n = gameNpcName(id)
+        if n then
+            npcSeen[id] = n
+            return n
+        end
+    end
+    local D = ns.WritData and ns.WritData.npcs
+    local e = type(D) == "table" and D[id]
+    local en = type(e) == "table" and str(e[1])
+    if en and en ~= "" then return en end
+    return string.format(L.WRIT_NPC_ID, id)
+end
+
+-- groupe d une ligne : genre, rang du groupe (1 : PNJ ou zone connus,
+-- 2 : client ou lieu inconnu, 3 : scellees), cle
+local function groupOf(r, mode)
+    if r.sealed then return "sealed", 3, "s" end
+    local w = r.w
+    if mode == "npc" then
+        if w.npc then return "npc", 1, "n" .. w.npc end
+        return "unknown", 2, "u" .. tostring(w.map or "?")
+    end
+    if w.map then return "zone", 1, "z" .. w.map end
+    return "unknown", 2, "u?"
+end
+
+-- ordre de depart des groupes : PNJ / zones connus par cout pour 100 rep.
+-- (sans commission a faire : apres), inconnus par zone, scellees
+local function groupOrder(a, b)
+    if a.bucket ~= b.bucket then return a.bucket < b.bucket end
+    if a.bucket == 2 and (a.map ~= nil) ~= (b.map ~= nil) then return a.map ~= nil end
+    if a.bucket == 1 then
+        if (a.per ~= nil) ~= (b.per ~= nil) then return a.per ~= nil end
+        if a.per and b.per and a.per ~= b.per then return a.per < b.per end
+    end
+    local na, nb = string.lower(a.bucket == 2 and a.src or a.name), string.lower(b.bucket == 2 and b.src or b.name)
+    if na ~= nb then return na < nb end
+    return a.id < b.id
+end
+
+-- groupes des lignes montrees (W.Shown, dans leur ordre) : { group = true,
+-- id (cle du tableau), kind ("npc", "zone", "unknown", "sealed"),
+-- bucket, npc, map, x, y, name, src, kids (commissions), n, todo (a faire :
+-- rang 1), writCost, itemCost, cost, rep, per (des commissions a faire),
+-- minTier, nNpc (par zone : clients connus) }, dans l ordre de depart
+function W.Groups(shown, mode)
+    local out, by = {}, {}
+    for _, r in ipairs(shown or {}) do
+        local kind, bucket, key = groupOf(r, mode)
+        local g = by[key]
+        if not g then
+            g = { group = true, id = "g:" .. key, kind = kind, bucket = bucket, kids = {}, n = 0, todo = 0,
+                  npcs = {}, nNpc = 0 }
+            if kind == "npc" then g.npc = r.w.npc end
+            if kind ~= "sealed" then g.map = r.w.map end
+            by[key] = g
+            out[#out + 1] = g
+        end
+        local w = r.w
+        g.kids[#g.kids + 1] = r
+        g.n = g.n + 1
+        g.minTier = math.min(g.minTier or r.tier, r.tier)
+        -- point sur la carte : chez le PNJ (sa premiere commission placee)
+        if (kind == "npc" or kind == "unknown") and not g.x and w.x and w.y then g.x, g.y = w.x, w.y end
+        if kind == "zone" and w.npc and not g.npcs[w.npc] then
+            g.npcs[w.npc] = true
+            g.nNpc = g.nNpc + 1
+        end
+        if r.rank == 1 then
+            g.todo = g.todo + 1
+            g.cost = (g.cost or 0) + r.cost
+            g.rep = (g.rep or 0) + r.rep
+            g.writCost = (g.writCost or 0) + (r.writCost or 0)
+            g.itemCost = (g.itemCost or 0) + (r.itemCost or 0)
+        end
+    end
+    for _, g in ipairs(out) do
+        if g.rep and g.rep > 0 then g.per = g.cost * 100 / g.rep end
+        if g.kind == "npc" then
+            g.name, g.src = W.NpcName(g.npc), g.map and zoneName(g.map) or L.WRIT_G_NOPLACE
+        elseif g.kind == "zone" then
+            g.name, g.src = zoneName(g.map), string.format(L.WRIT_G_CLIENTS, g.nNpc)
+        elseif g.kind == "unknown" then
+            if mode == "npc" then
+                g.name, g.src = L.WRIT_G_UNKNOWN, g.map and zoneName(g.map) or L.WRIT_G_NOPLACE
+            else
+                g.name, g.src = L.WRIT_G_NOPLACE, ""
+            end
+        else
+            g.name, g.src = L.WRIT_G_SEALED, ""
+        end
+    end
+    table.sort(out, groupOrder)
+    return out
+end
+
+-- liste du tableau : chaque en-tete suivi de ses commissions
+function W.Flat(groups)
+    local out = {}
+    for _, g in ipairs(groups or {}) do
+        out[#out + 1] = g
+        for _, r in ipairs(g.kids) do out[#out + 1] = r end
+    end
+    return out
+end
+
+-- le groupe de cette cle dans la derniere liste regroupee de la page
+-- (sinon g lui-meme : fil lance avant un nouveau calcul)
+local function currentGroup(g)
+    for _, x in ipairs(ui.groups or {}) do
+        if x.id == g.id then return x end
+    end
+    return g
+end
+
+-- fils d achat d un groupe : commissions et objets a acheter a l HV de
+-- celles a faire, dans l ordre du groupe (le libelle dit le client)
+local function groupFeeds(g)
+    local out = {}
+    for _, r in ipairs(g.kids) do
+        if r.rank == 1 then
+            if r.writSrc == "ah" then out[#out + 1] = W.FeedOf(r, "writ") end
+            if not r.sealed and r.itemSrc == "ah" then out[#out + 1] = W.FeedOf(r, "item") end
+        end
+    end
+    for _, f in ipairs(out) do f.label = g.name .. " · " .. f.label end
+    return out
+end
+W.GroupFeeds = groupFeeds
+
+-- bouton « Tout chercher », Maj-clic sur l en-tete : le premier, Ensuite =
+-- les autres du groupe (Fil.lua retire le fil en cours et ceux passes)
+function W.SearchGroup(g)
+    if not g then return end
+    local list = groupFeeds(g)
+    if #list == 0 then
+        ns.Say(string.format(L.WRIT_G_FEED_NOTHING, g.name))
+        return
+    end
+    local first = list[1]
+    first.nextFn = function() return groupFeeds(currentGroup(g)) end
+    startFeed(first)
+end
+
+-- bouton liste d achats, clic droit sur l en-tete : tout ce qu il faut
+-- acheter pour les commissions a faire du groupe, d un coup (une commission
+-- deja dans la liste n est pas remise) ; marchand : dans le chat
+function W.AddGroupToList(g)
+    local s = g and AH.ShopDB and AH.ShopDB()
+    if not s then return end
+    local name = L.WRIT_LIST
+    local target
+    for _, l in ipairs(s.lists) do
+        if l.name == name then target = l break end
+    end
+    local have = {}
+    for _, it in ipairs(target and target.items or {}) do have[it.id] = true end
+    local add, vendor, n = {}, {}, 0
+    for _, r in ipairs(g.kids) do
+        if r.rank == 1 and not (r.writSrc == "ah" and have[r.id]) then
+            local a, v = shoppingOf(r)
+            if #a > 0 then n = n + 1 end
+            for _, x in ipairs(a) do add[#add + 1] = x end
+            for _, x in ipairs(v) do vendor[#vendor + 1] = x end
+        end
+    end
+    if #add == 0 then
+        ns.Say(string.format(L.WRIT_G_LIST_NOTHING, g.name))
+        return
+    end
+    if not target then
+        target = { name = name, items = {} }
+        s.lists[#s.lists + 1] = target
+    end
+    addItems(target, add)
+    local msg = string.format(L.WRIT_G_LIST_DONE, n, g.name, name)
+    if #vendor > 0 then msg = msg .. " " .. string.format(L.WRIT_LIST_VENDOR, table.concat(vendor, ", ")) end
+    ns.Say(msg)
+    if AH.Refresh then AH.Refresh("shop") end
+end
+
+-- point sur la carte chez le client du groupe (bouton, Ctrl-clic)
+function W.GroupWaypoint(g)
+    if not g then return end
+    W.Waypoint({ w = { map = g.map, x = g.x, y = g.y } })
+end
+
+---------------------------------------------------------------------------
 -- Page
 ---------------------------------------------------------------------------
 
@@ -803,10 +1045,23 @@ local function wid(f)
     return ok and num(v) or 0
 end
 
--- colonnes du tableau
-local function cTier(r) local c = TIER_RGB[r.tier] or WHITE return tierName(r.tier), c[1], c[2], c[3] end
-local function cShown(r) return r.sealed and r.id or r.w.item end
+-- colonnes du tableau ; en-tete d un groupe (r.group) : ses totaux, en or
+-- (somme des commissions a faire), tiret s il n y en a aucune
+local function gMoney(g, v)
+    if g.todo == 0 or not v then return "—", GRAY[1], GRAY[2], GRAY[3] end
+    return M(v), C.gold[1], C.gold[2], C.gold[3]
+end
+local function cTier(r)
+    if r.group then return string.format(L.WRIT_G_COUNT, r.n), GRAY[1], GRAY[2], GRAY[3] end
+    local c = TIER_RGB[r.tier] or WHITE
+    return tierName(r.tier), c[1], c[2], c[3]
+end
+local function cShown(r)
+    if r.group then return nil end
+    return r.sealed and r.id or r.w.item
+end
 local function cName(r)
+    if r.group then return hexOf(C.gold) .. r.name .. "|r" end
     -- nom de la commission demande au client tout de suite (recherche par nom)
     if not r.sealed then AH.ItemLabel(r.id) end
     local id = cShown(r)
@@ -815,6 +1070,7 @@ local function cName(r)
 end
 local function kName(r) return string.lower(label(r)) end
 local function cPrice(r)
+    if r.group then return gMoney(r, r.writCost) end
     if r.writSrc == "ah" then return M(r.writCost), WHITE[1], WHITE[2], WHITE[3] end
     if r.writSrc == "bags" then return L.WRIT_CELL_BAGS, GOOD[1], GOOD[2], GOOD[3] end
     if r.writSrc == "active" then return L.WRIT_CELL_ACTIVE, GOOD[1], GOOD[2], GOOD[3] end
@@ -822,6 +1078,7 @@ local function cPrice(r)
 end
 local function kPrice(r) return r.writCost end
 local function cSrc(r)
+    if r.group then return r.src, GRAY[1], GRAY[2], GRAY[3] end
     if r.sealed then return string.format(L.WRIT_SRC_SEALED, r.size or 0) end
     if r.itemSrc == "bags" then return L.WRIT_SRC_BAGS, GOOD[1], GOOD[2], GOOD[3] end
     if r.itemSrc == "craft" then return string.format(L.WRIT_SRC_CRAFT, (r.craft.who or {})[1] or "?") end
@@ -830,11 +1087,13 @@ local function cSrc(r)
 end
 local function kSrc(r) return (cSrc(r)) end
 local function cItem(r)
+    if r.group then return gMoney(r, r.itemCost) end
     if not r.itemCost then return "—", GRAY[1], GRAY[2], GRAY[3] end
     return (r.sealed and "~" or "") .. M(r.itemCost)
 end
 local function kItem(r) return r.itemCost end
 local function cTotal(r)
+    if r.group then return gMoney(r, r.cost) end
     if not r.cost then return "—", GRAY[1], GRAY[2], GRAY[3] end
     return M(r.cost), WHITE[1], WHITE[2], WHITE[3]
 end
@@ -848,6 +1107,99 @@ end
 local function kPer(r)
     if not r.per then return nil end
     return (r.rank == 2 and 1e12 or 0) + r.per
+end
+
+-- Tri regroupe. Le tableau (Widgets.lua) trie une seule liste par une cle
+-- par ligne ; regroupe, chaque ligne rend sa place dans l ordre voulu
+-- (place, ou -place en decroissant) : groupes connus tries par la valeur
+-- du groupe dans la colonne, inconnus puis scellees ensuite, chaque
+-- en-tete avant ses commissions, triees comme sans regroupement. Memes
+-- regles que le tableau : nil en bas dans les deux sens, nombres avant
+-- textes, textes sans casse, egalites dans l ordre de depart.
+local KID_KEY = { tier = function(r) return r.tier end, name = kName, price = kPrice, src = kSrc, item = kItem,
+                  total = kTotal, per = kPer }
+local GROUP_KEY = {
+    tier = function(g) return g.minTier end,
+    name = function(g) return g.name end,
+    price = function(g) return g.todo > 0 and g.writCost or nil end,
+    src = function(g) return g.src end,
+    item = function(g) return g.todo > 0 and g.itemCost or nil end,
+    total = function(g) return g.cost end,
+    per = function(g) return g.per end,
+}
+
+local function normKey(v)
+    if issecret(v) then return nil end
+    if type(v) == "number" then
+        if v ~= v then return nil end
+        return v
+    end
+    if type(v) == "string" then return string.lower(v) end
+    return nil
+end
+
+-- liste triee par fn (nil : ordre donne), selon les regles du tableau
+local function sortedBy(list, fn, desc)
+    local idx, keys = {}, {}
+    for i, x in ipairs(list) do
+        idx[i] = i
+        if fn then keys[i] = normKey(fn(x)) end
+    end
+    if fn then
+        table.sort(idx, function(a, b)
+            local ka, kb = keys[a], keys[b]
+            if ka == nil or kb == nil then
+                if ka ~= nil then return true end
+                if kb ~= nil then return false end
+                return a < b
+            end
+            if type(ka) ~= type(kb) then return type(ka) == "number" end
+            if ka == kb then return a < b end
+            if desc then return ka > kb end
+            return ka < kb
+        end)
+    end
+    local out = {}
+    for i, j in ipairs(idx) do out[i] = list[j] end
+    return out
+end
+
+-- places des lignes regroupees pour (colonne, sens), gardees tant que les
+-- groupes et le tri ne changent pas
+local placed = {}
+local function places(col, desc)
+    if placed.groups == ui.groups and placed.col == col and placed.desc == desc then return placed.map end
+    local map, p = {}, 0
+    local gfn, kfn = col and GROUP_KEY[col], col and KID_KEY[col]
+    local buckets = { {}, {}, {} }
+    for _, g in ipairs(ui.groups or {}) do table.insert(buckets[g.bucket] or buckets[3], g) end
+    for b = 1, 3 do
+        local gs = b == 1 and sortedBy(buckets[1], gfn, desc) or buckets[b]
+        for _, g in ipairs(gs) do
+            p = p + 1
+            map[g] = p
+            for _, r in ipairs(sortedBy(g.kids, kfn, desc)) do
+                p = p + 1
+                map[r] = p
+            end
+        end
+    end
+    placed.groups, placed.col, placed.desc, placed.map = ui.groups, col, desc, map
+    return map
+end
+
+-- cle de tri d une colonne : celle de la commission, ou (regroupe) la place
+local function sortKeyOf(col)
+    local kid = KID_KEY[col]
+    return function(r)
+        if ui.groups then
+            local desc = (ui.table and ui.table.sortDesc) and true or false
+            local p = places(col, desc)[r]
+            if p then return desc and -p or p end
+            return nil
+        end
+        return kid(r)
+    end
 end
 
 -- cellule coupee (langue, nom long) : son texte entier en infobulle ;
@@ -871,14 +1223,14 @@ end
 -- au-dessus de son min de 120) ; les nombres en vente viennent en tete
 -- des textes longs (StringsCommissions) pour survivre a une coupure
 local COLS = {
-    { key = "tier", width = 66, text = cTier, sortKey = function(r) return r.tier end, firstDesc = false,
+    { key = "tier", width = 66, text = cTier, sortKey = sortKeyOf("tier"), firstDesc = false,
       tip = cutTip(cTier) },
-    { key = "name", width = 0, min = 120, item = cShown, text = cName, sortKey = kName },
-    { key = "price", width = 61, align = "RIGHT", text = cPrice, sortKey = kPrice, firstDesc = false },
-    { key = "src", width = 116, color = GRAY, text = cSrc, sortKey = kSrc, tip = cutTip(cSrc) },
-    { key = "item", width = 59, align = "RIGHT", text = cItem, sortKey = kItem, firstDesc = false },
-    { key = "total", width = 56, align = "RIGHT", text = cTotal, sortKey = kTotal, firstDesc = false },
-    { key = "per", width = 67, align = "RIGHT", font = "GameFontNormalSmall", text = cPer, sortKey = kPer,
+    { key = "name", width = 0, min = 120, item = cShown, text = cName, sortKey = sortKeyOf("name") },
+    { key = "price", width = 61, align = "RIGHT", text = cPrice, sortKey = sortKeyOf("price"), firstDesc = false },
+    { key = "src", width = 116, color = GRAY, text = cSrc, sortKey = sortKeyOf("src"), tip = cutTip(cSrc) },
+    { key = "item", width = 59, align = "RIGHT", text = cItem, sortKey = sortKeyOf("item"), firstDesc = false },
+    { key = "total", width = 56, align = "RIGHT", text = cTotal, sortKey = sortKeyOf("total"), firstDesc = false },
+    { key = "per", width = 67, align = "RIGHT", font = "GameFontNormalSmall", text = cPer, sortKey = sortKeyOf("per"),
       firstDesc = false },
 }
 local COL_TITLES = { tier = "WRIT_COL_TIER", name = "WRIT_COL_WRIT", price = "WRIT_COL_PRICE", src = "WRIT_COL_SRC",
@@ -901,12 +1253,52 @@ function W.Buttons(r)
     }
 end
 
+-- bandeau d un groupe : ses commissions, total et reputation de celles a
+-- faire, lieu ; boutons : tout chercher, liste d achats, carte
+local function btnGroupFeed() W.SearchGroup(ui.sel) end
+local function btnGroupList() W.AddGroupToList(ui.sel) end
+local function btnGroupMap() W.GroupWaypoint(ui.sel) end
+
+function W.GroupButtons(g)
+    return {
+        { text = L.WRIT_G_BTN_FEED, onClick = btnGroupFeed, disabled = #groupFeeds(g) == 0, tip = L.WRIT_G_BTN_FEED_TIP },
+        { text = L.WRIT_BTN_LIST, onClick = btnGroupList, tip = L.WRIT_G_BTN_LIST_TIP },
+        { text = L.WRIT_BTN_MAP, onClick = btnGroupMap, disabled = not (g.map and g.x), tip = L.WRIT_BTN_MAP_TIP },
+    }
+end
+
+function W.GroupLines(g)
+    local names = {}
+    for i, r in ipairs(g.kids) do names[i] = label(r) end
+    local place
+    if g.kind == "sealed" then place = "—"
+    elseif g.map and g.x then place = zoneName(g.map) .. " (" .. coords(g) .. ")"
+    elseif g.map then place = zoneName(g.map)
+    else place = L.WRIT_D_NOPLACE end
+    return {
+        { L.WRIT_G_D_LIST, table.concat(names, ", ") },
+        { L.WRIT_D_TOTAL, g.per and (M(g.cost) .. " · " .. string.format(L.WRIT_PER, M(g.per))) or "—" },
+        { L.WRIT_G_D_REP, g.todo > 0 and string.format(L.WRIT_G_REP_VAL, big(g.rep), g.todo) or "—" },
+        { L.WRIT_D_PLACE, place },
+    }
+end
+
+local function paintGroup(d, g)
+    d:SetItem(nil, g.name, string.format(L.WRIT_G_SUB, g.src ~= "" and g.src or "—", g.n, g.todo))
+    d:SetLines(W.GroupLines(g))
+    d:SetButtons(W.GroupButtons(g))
+end
+
 local function paintDetail(r)
     ui.sel = r
     local d = ui.detail
     if not d then return end
     if not r then
         d:SetEmpty(L.WRIT_PICK)
+        return
+    end
+    if r.group then
+        paintGroup(d, r)
         return
     end
     local id = cShown(r)
@@ -919,9 +1311,17 @@ local function paintDetail(r)
     d:SetButtons(W.Buttons(r))
 end
 
--- lignes : Maj-clic l objet, Ctrl-clic la carte, clic droit la liste
+-- lignes : Maj-clic l objet, Ctrl-clic la carte, clic droit la liste ;
+-- en-tete d un groupe : Maj-clic tout chercher, Ctrl-clic la carte, clic
+-- droit tout le groupe dans la liste
 local function onRowClick(r, button)
     if not r then return end
+    if r.group then
+        if button == "RightButton" then W.AddGroupToList(r)
+        elseif IsControlKeyDown and IsControlKeyDown() then W.GroupWaypoint(r)
+        elseif IsShiftKeyDown and IsShiftKeyDown() then W.SearchGroup(r) end
+        return
+    end
     if button == "RightButton" then W.AddToList(r) return end
     if IsControlKeyDown and IsControlKeyDown() then
         if not r.sealed then W.Waypoint(r) end
@@ -930,7 +1330,37 @@ local function onRowClick(r, button)
     if IsShiftKeyDown and IsShiftKeyDown() then W.SearchItem(r) end
 end
 
+-- infobulle d un en-tete : lieu, ses commissions (cout, faites), total
+function W.GroupTip(frame, g)
+    if not ns.Tooltip then return end
+    local t = ns.Tooltip(frame, "ANCHOR_RIGHT")
+    t:AddLine(g.name, C.gold[1], C.gold[2], C.gold[3])
+    if g.map and g.x then
+        t:AddLine(string.format(L.WRIT_TIP_PLACE, zoneName(g.map), coords(g)), 0.8, 0.8, 0.8)
+    elseif g.src ~= "" then
+        t:AddLine(g.src, 0.8, 0.8, 0.8)
+    end
+    for i, r in ipairs(g.kids) do
+        if i > TIP_KIDS then
+            t:AddLine(string.format(L.WRIT_G_TIP_MORE, #g.kids - TIP_KIDS), 0.7, 0.7, 0.7)
+            break
+        end
+        local txt = tierTag(r.tier) .. " " .. label(r) .. " · " .. (r.cost and M(r.cost) or "—")
+        if r.done then txt = txt .. " · " .. L.WRIT_DONE end
+        local dim = r.rank ~= 1
+        t:AddLine(txt, dim and 0.6 or 1, dim and 0.6 or 1, dim and 0.6 or 1)
+    end
+    if g.per then
+        t:AddLine(string.format(L.WRIT_TIP_TOTAL, M(g.cost), M(g.per)), GOOD[1], GOOD[2], GOOD[3])
+    else
+        t:AddLine(L.WRIT_G_TIP_NONE, 1, 0.6, 0.25)
+    end
+    t:AddLine(L.WRIT_G_TIP_CLICK, 0.7, 0.7, 0.7)
+    t:Show()
+end
+
 local function onRowEnter(frame, r)
+    if r.group then W.GroupTip(frame, r) return end
     AH.ItemTip(frame, r.id, W.TipLines(r, ui.standing))
 end
 
@@ -940,11 +1370,21 @@ local function emptyText()
     return L.WRIT_EMPTY
 end
 
+-- aide : nombre de commissions (sans les en-tetes), et de groupes
 local function footText(t)
-    return string.format(L.WRIT_FOOT, #(t:GetRows()))
+    local n, ng = 0, 0
+    for _, r in ipairs(t:GetRows()) do
+        if r.group then ng = ng + 1 else n = n + 1 end
+    end
+    local s = string.format(L.WRIT_FOOT, n)
+    if ng > 0 then s = string.format(L.WRIT_FOOT_GROUPS, ng) .. " · " .. s end
+    return s
 end
 
-local function isDim(r) return r.done or not r.per end
+local function isDim(r)
+    if r.group then return r.todo == 0 end
+    return r.done or not r.per
+end
 
 local function buildTable(page)
     for _, c in ipairs(COLS) do c.title = L[COL_TITLES[c.key]] end
@@ -1110,6 +1550,23 @@ local function setBonus(v)
     if W.Rebonus(o) then changed(false, false) else changed(true, false) end
 end
 
+-- liste deroulante « Regrouper » (db.writs.group)
+local function groupOptions()
+    return { { value = "none", text = L.WRIT_GROUP_NONE }, { value = "npc", text = L.WRIT_GROUP_NPC },
+             { value = "zone", text = L.WRIT_GROUP_ZONE } }
+end
+local function groupGet()
+    local o = opts()
+    return o and o.group or "none"
+end
+local function groupSet(v)
+    local o = opts()
+    if not o or o.group == v then return end
+    o.group = v
+    changed(false, true)
+end
+local function groupAfter() if ui.group then ui.group:Refresh() end end
+
 local function buildFilters(page)
     local f = CreateFrame("Frame", nil, page)
     f:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -44 - BAR_H - GAP)
@@ -1134,6 +1591,10 @@ local function buildFilters(page)
     ui.craft = check(page, "WRIT_CRAFT", "craft")
     ui.hideDone = check(page, "WRIT_HIDE_DONE", "hideDone")
     ui.all = check(page, "WRIT_SHOW_ALL", "all")
+    local gl = AH.Label(page, L.WRIT_GROUP, "GameFontHighlightSmall")
+    gl:SetTextColor(C.text[1], C.text[2], C.text[3])
+    ui.groupLabel = gl
+    ui.group = ns.UI.Select(page, GROUP_W, groupOptions, groupGet, groupSet, groupAfter)
     local function checkW(c) return function() return 24 + textW(c.label, 80) end end
     ui.flow = {
         { frame = ui.search, gap = 12 },
@@ -1141,7 +1602,9 @@ local function buildFilters(page)
         { frame = ui.bonus, gap = 12, w = function() return STEP_W end },
         { frame = ui.craft, gap = 8, w = checkW(ui.craft) },
         { frame = ui.hideDone, gap = 8, w = checkW(ui.hideDone) },
-        { frame = ui.all, gap = 0, w = checkW(ui.all) },
+        { frame = ui.all, gap = 12, w = checkW(ui.all) },
+        { frame = gl, gap = 4, right = true, w = function() return math.ceil(textW(gl, 60)) + 2 end },
+        { frame = ui.group, gap = 0, w = function() return GROUP_W end },
     }
     flowFilters()
 end
@@ -1178,10 +1641,19 @@ local function refresh()
     ui.craft:SetChecked(o.craft)
     ui.hideDone:SetChecked(o.hideDone)
     ui.all:SetChecked(o.all)
+    ui.group:Refresh()
     if ui.need or ui.seen ~= stamp then
         local top = ui.top
         ui.need, ui.top, ui.seen = false, false, stamp
-        ui.table:SetData((W.Shown(rs, o, ui.query)), top)
+        local shown = W.Shown(rs, o, ui.query)
+        -- groupes poses AVANT SetData : les cles de tri les lisent
+        if o.group ~= "none" then
+            ui.groups = W.Groups(shown, o.group)
+            ui.table:SetData(W.Flat(ui.groups), top)
+        else
+            ui.groups = nil
+            ui.table:SetData(shown, top)
+        end
     end
     if ui.focus ~= nil then
         local id = ui.focus

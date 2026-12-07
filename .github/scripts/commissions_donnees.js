@@ -5,6 +5,9 @@
 //
 // Les fichiers d AllTheThings sont LUS, jamais executes : releve par motifs
 // des appels q(<quete>, { ... }) et de leurs champs (qs, cr, coord, cost, races).
+// Nom anglais du client : le commentaire de cr (« cr = 8305, -- Kixxle <Potions & Herbs> »),
+// seule source (la table Creature du jeu n a que les mascottes) ; le jeu donne le nom
+// localise des PNJ deja vus (Commissions.lua).
 //
 // Usage (Git Bash, depuis le depot) :
 //   mkdir -p /tmp/comm && cd /tmp/comm
@@ -56,6 +59,7 @@ for (const m of writs.matchAll(re)) {
   if (!qs || !cost) throw new Error('quete ' + quest + ' : commission ou objet introuvable');
   if (/cost\s*=\s*\{\s*\{[^}]*\}\s*,\s*\{/.test(body)) throw new Error('quete ' + quest + ' : plusieurs objets demandes');
   const cr = /\bcr\s*=\s*(\d+)/.exec(body);
+  const crName = /\bcr\s*=\s*\d+\s*,[ \t]*--[ \t]*([^\r\n<]*?)[ \t]*(?:<([^>\r\n]*)>)?[ \t]*\r?$/m.exec(body);
   const coord = /coord\s*=\s*\{\s*([\d.]+),\s*([\d.]+),\s*MAP\.([A-Z_]+)\s*\}/.exec(body);
   const races = /races\s*=\s*([A-Z_]+)/.exec(body);
   let side = '';
@@ -73,7 +77,8 @@ for (const m of writs.matchAll(re)) {
   const prof = profOf(m.index);
   if (!PROF[prof]) throw new Error('metier inconnu : ' + prof + ' (quete ' + quest + ')');
   rows.push({ writ: +qs[1], quest, tier, item: +cost[1], qty: +cost[2], side, skill: PROF[prof],
-              map, x, y, npc: cr ? +cr[1] : 0, label });
+              map, x, y, npc: cr ? +cr[1] : 0, label,
+              npcName: crName ? crName[1].trim() : '', npcTitle: crName && crName[2] ? crName[2].trim() : '' });
 }
 if (rows.length < 100) throw new Error('trop peu de commissions lues : ' + rows.length);
 
@@ -121,6 +126,23 @@ if (fs.existsSync(csv)) {
 }
 
 rows.sort((a, b) => a.writ - b.writ);
+
+// clients : nom (et titre) anglais, un par PNJ ; le meme PNJ doit avoir le meme nom partout
+const npcs = new Map();
+for (const r of rows) {
+  if (!r.npc) continue;
+  if (!r.npcName) throw new Error('quete ' + r.quest + ' : client ' + r.npc + ' sans nom');
+  const prev = npcs.get(r.npc);
+  if (prev && (prev.name !== r.npcName || prev.title !== r.npcTitle)) {
+    throw new Error('client ' + r.npc + ' : ' + prev.name + ' / ' + r.npcName);
+  }
+  npcs.set(r.npc, { name: r.npcName, title: r.npcTitle });
+}
+// chaine Lua entre guillemets (ASCII seulement, comme les commentaires d ATT)
+function luaStr(v) {
+  if (/[^\x20-\x7e]/.test(v)) throw new Error('nom hors ASCII : ' + v);
+  return '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+}
 const count = { 1: 0, 2: 0, 3: 0 };
 for (const r of rows) count[r.tier]++;
 let out = `--[[--------------------------------------------------------------------------
@@ -131,6 +153,8 @@ let out = `--[[-----------------------------------------------------------------
     commission : "quete,niveau,objet,nombre,camp,metier,carte,x,y,client"
       niveau : 1 compagnon, 2 expert, 3 artisan ; camp : H (Horde), A
       (Alliance), vide (les deux) ; carte = uiMapID, client = PNJ
+    npcs : client -> { nom anglais, titre anglais (facultatif) } ; nom
+      localise : lu en jeu (PNJ deja vus), Commissions.lua
     sealed : commission scellee -> niveau (ouverte : une commission au hasard)
 ----------------------------------------------------------------------------]]
 
@@ -146,8 +170,16 @@ for (const r of rows) {
   out += `        [${r.writ}] = "${r.quest},${r.tier},${r.item},${r.qty},${r.side},${r.skill},${r.map || ''},${r.x},${r.y},${r.npc || ''}",   -- ${r.label}\n`;
 }
 out += `    },
+    npcs = {
+`;
+for (const id of [...npcs.keys()].sort((a, b) => a - b)) {
+  const n = npcs.get(id);
+  out += `        [${id}] = { ${luaStr(n.name)}${n.title ? ', ' + luaStr(n.title) : ''} },\n`;
+}
+out += `    },
 }
 `;
 fs.writeFileSync(OUT, out);
+console.log('clients :', npcs.size);
 console.log('commissions :', rows.length, '(compagnon', count[1] + ', expert', count[2] + ', artisan', count[3] + ')');
 console.log('ecrit :', OUT);

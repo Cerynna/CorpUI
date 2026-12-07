@@ -1,11 +1,13 @@
 --[[--------------------------------------------------------------------------
     CorpUI - module Encheres : commissions d artisan (fichier GENERE, ne pas editer)
     Genere par .github/scripts/commissions_donnees.js depuis la base
-    d AllTheThings pour Forever (licence MIT, 0d88d9fe3726), verifiee sur les
+    d AllTheThings pour Forever (licence MIT, 26a5390442bd), verifiee sur les
     tables du jeu (1.60.1.71309).
     commission : "quete,niveau,objet,nombre,camp,metier,carte,x,y,client"
       niveau : 1 compagnon, 2 expert, 3 artisan ; camp : H (Horde), A
       (Alliance), vide (les deux) ; carte = uiMapID, client = PNJ
+    npcs : client -> { nom anglais, titre anglais (facultatif) } ; nom
+      localise : lu en jeu (PNJ deja vus), Commissions.lua
     sealed : commission scellee -> niveau (ouverte : une commission au hasard)
 ----------------------------------------------------------------------------]]
 
@@ -13,7 +15,7 @@ local _, ns = ...
 if CorpUI and next(ns) == nil then ns = CorpUI end   -- espace de noms du noyau (addon CorpUI)
 
 ns.WritData = {
-    source = "AllTheThings 0d88d9fe3726, 1.60.1.71309",
+    source = "AllTheThings 26a5390442bd, 1.60.1.71309",
     sealed = { [262888] = 1, [262889] = 2, [262890] = 3 },
     writs = {
         [264011] = "94004,1,3391,1,,171,1416,38.4,61.2,257281",   -- Elixir of Ogre's Strength
@@ -143,7 +145,7 @@ ns.WritData = {
         [264135] = "94335,3,10504,1,,202,1419,51.8,35.4,7363",   -- Green Lens
         [264136] = "94336,3,15996,1,,202,1428,38.2,35.0,257673",   -- Lifelike Mechanical Toad
         [264137] = "94337,3,18645,1,,202,1430,47.2,75.0,257743",   -- Gnomish Alarm-O-Bot
-        [264138] = "94338,3,18587,1,,202,1423,79.4,63.8,11038",   -- Goblin Jumper Cables XL
+        [264138] = "94338,3,18587,1,,202,1423,69.8,53.7,11038",   -- Goblin Jumper Cables XL
         [264139] = "94339,3,18232,1,,202,2482,59.9,62.7,249235",   -- Field Repair Bot 74A
         [264140] = "94340,3,18631,1,,202,1451,48.8,37.0,15175",   -- Truesilver Transformer
         [264141] = "94341,3,10548,1,,202,1422,65.4,76.0,262033",   -- Sniper Scope
@@ -152,7 +154,7 @@ ns.WritData = {
         [264144] = "94344,3,18258,1,,197,,,,",   -- Gordok Ogre Suit
         [264145] = "94345,3,15053,1,,165,,,,",   -- Volcanic Breastplate
         [264146] = "94346,3,15094,1,,165,1430,47.0,75.2,257743",   -- Runic Leather Headband
-        [264147] = "94347,3,15084,1,,165,1423,81.4,60.0,11536",   -- Wicked Leather Bracers
+        [264147] = "94347,3,15084,1,,165,1423,71.6,50.2,11536",   -- Wicked Leather Bracers
         [264148] = "94348,3,15075,1,,165,1452,53.8,90.2,14348",   -- Chimeric Vest
         [264149] = "94349,3,15080,1,,165,,,,",   -- Heavy Scorpid Helm
         [264150] = "94350,3,15092,1,,165,1422,38.0,72.6,262016",   -- Runic Leather Bracers
@@ -166,5 +168,101 @@ ns.WritData = {
         [264158] = "94358,3,10025,1,,197,1451,67.0,69.6,15194",   -- Shadoweave Mask
         [264159] = "94359,3,14141,1,,197,1422,49.8,77.6,",   -- Ghostweave Vest
         [264160] = "94360,3,21340,1,,197,1452,57.6,88.2,262044",   -- Soul Pouch
+    },
+    npcs = {
+        [2501] = { "\"Sea Wolf\" MacKinley" },
+        [2663] = { "Narkk", "Pirate Supplies" },
+        [2817] = { "Rigglefuzz" },
+        [2888] = { "Garek" },
+        [2921] = { "Lotwil Veriatus" },
+        [3000] = { "Gibbert", "Weapon Merchant" },
+        [3134] = { "Kzixx", "Rare Goods" },
+        [3536] = { "Kris Legace", "Freewheeling Tradeswoman" },
+        [4201] = { "Ziz Fizziks" },
+        [4496] = { "Goblin Pit Boss" },
+        [4503] = { "Mudcrush Durtfeet" },
+        [4706] = { "Razzeric" },
+        [4720] = { "Rizzle Brassbolts" },
+        [5594] = { "Alchemist Pestlezugg" },
+        [5598] = { "Atal'ai Exile" },
+        [5634] = { "Rhapsody Shindigger" },
+        [6176] = { "Bath'rah the Windwatcher" },
+        [6546] = { "Tabetha" },
+        [6548] = { "Magus Tirth" },
+        [6568] = { "Vizzklick" },
+        [6626] = { "\"Plucky\" Johnson" },
+        [7363] = { "Kum'isha the Collector" },
+        [7408] = { "Spigot Operator Luglunket" },
+        [7801] = { "Gilveradin Sunchaser" },
+        [7853] = { "Scooty", "Chief Engineer" },
+        [8305] = { "Kixxle", "Potions & Herbs" },
+        [8379] = { "Archmage Xylem" },
+        [8579] = { "Yeh'kinya" },
+        [9116] = { "Eridan Bluewind" },
+        [9272] = { "Spark Nilminer" },
+        [9273] = { "Petra Grossen" },
+        [9619] = { "Torwa Pathfinder" },
+        [10921] = { "Taronn Redfeather", "Emerald Circle" },
+        [10922] = { "Greta Mosshoof" },
+        [10924] = { "Ivy Leafrunner" },
+        [11019] = { "Jessir Moonbow" },
+        [11038] = { "Caretaker Alen", "The Argent Dawn" },
+        [11140] = { "Egan" },
+        [11183] = { "Blixxrak", "Light Armor Merchant" },
+        [11185] = { "Xizzer Fizzbolt", "Engineering Supplies" },
+        [11438] = { "Bibbly F'utzbuckle" },
+        [11536] = { "Quartermaster Miranda Breechlock", "The Argent Dawn" },
+        [11705] = { "Rayan Dawnrisen" },
+        [11706] = { "Adon" },
+        [11707] = { "Joy Ar'nareth" },
+        [11795] = { "Mylentha Riverbend" },
+        [11802] = { "Dendrite Starblaze" },
+        [11805] = { "Jarund Stoutstrider", "The Cenarion Circle" },
+        [11863] = { "Azore Aldamort" },
+        [12024] = { "Meliri" },
+        [12029] = { "Narianna" },
+        [12959] = { "Nergal" },
+        [13656] = { "Willow" },
+        [13717] = { "Centaur Pariah" },
+        [14348] = { "Earthcaller Franzahl" },
+        [14437] = { "Gorzeeki Wildeyes" },
+        [14470] = { "Impsy" },
+        [14508] = { "Short John Mithril" },
+        [14624] = { "Master Smith Burninate" },
+        [14628] = { "Evonice Sootsmoker" },
+        [14634] = { "Lookout Captain Lolo Longstriker" },
+        [14743] = { "Jhordy Lapforge" },
+        [15175] = { "Khur Hornstriker", "Reagent Vendor" },
+        [15194] = { "Hermit Ortell" },
+        [249235] = { "Kaylaena Springwhisper", "Cenarion Circle" },
+        [257281] = { "Sos'mol", "Crushridge Runt" },
+        [257282] = { "Alan Sneeks" },
+        [257296] = { "Muggol Breezebeard", "Wildhammer Clan" },
+        [257304] = { "Alyce" },
+        [257315] = { "Ash'alari" },
+        [257316] = { "Cowardly Peon", "Self-Proclaimed Brave Peon" },
+        [257317] = { "Grembly" },
+        [257322] = { "Murache" },
+        [257429] = { "Furious Shadowforge Digger" },
+        [257437] = { "Garyanne Fleezlebop" },
+        [257673] = { "Ugkragg", "Humiliated Blackrock Soldier" },
+        [257743] = { "Hastings", "The Caretaker" },
+        [257750] = { "Calliard", "The Nightman" },
+        [261928] = { "Webbed Mudsnout Gnoll" },
+        [261932] = { "Gorgrash", "Escaped Durnholde Prisoner" },
+        [261961] = { "Hekshi", "Zandalar Infiltrator" },
+        [262016] = { "Fallen Adventurer" },
+        [262024] = { "Kirala Fairgrass", "The Argent Dawn" },
+        [262033] = { "Suspicious Adventurer" },
+        [262041] = { "Bor'dorc" },
+        [262044] = { "Zelizax" },
+        [262072] = { "The Ravenous" },
+        [262143] = { "Scout Raroul" },
+        [262284] = { "Spek" },
+        [262294] = { "Durganon" },
+        [262306] = { "Mukomonji" },
+        [262379] = { "Bullets Bigblast" },
+        [262388] = { "Juo" },
+        [270919] = { "Ugbert" },
     },
 }
