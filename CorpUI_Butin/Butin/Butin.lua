@@ -10,6 +10,9 @@
     3. Choix du groupe sous chaque jet : qui a fait Besoin / Cupidite /
        Desenchanter / Passer, son jet, qui n a pas encore choisi. Apres
        son propre choix, le jet reste affiche jusqu au gagnant (option).
+    4. Maitre du butin : clic sur un objet qui lui est reserve -> notre
+       liste des joueurs (couleur de classe), clic = GiveMasterLoot,
+       « Demander un jet » = DoMasterLootRoll, confirmation des epiques.
 
     Ce que fait Blizzard sur ce client (branche forever, lu le 05/10) :
       - LootFrame (Blizzard_UIPanels_Game/Mainline/LootFrame.lua) ecoute
@@ -163,6 +166,7 @@ local lootFrame, lootHolder
 local lootRows = {}
 local cleared = {}
 local lootPreview         -- liste factice (apercu), sinon nil
+local ML = {}             -- maitre du butin (section plus bas)
 
 local function previewItems()
     return {
@@ -216,12 +220,19 @@ local function onSlotEnter(self)
 end
 
 local function onSlotClick(self)
-    if lootPreview or not self.slot then return end
+    if not self.slot then return end
+    if lootPreview then
+        -- apercu : la liste du maitre du butin, avec des joueurs factices
+        if not (IsModifiedClick and IsModifiedClick()) then ML.Preview(self) end
+        return
+    end
     if IsModifiedClick and IsModifiedClick() then
         local ok, link = call(GetLootSlotLink, self.slot)
         if ok then modifiedLink(link) end
         return
     end
+    ML.Hide()
+    ML.Select(self.slot, self)
     pcall(LootSlot, self.slot)
 end
 
@@ -318,6 +329,7 @@ local function refreshLoot()
     end
     lootFrame:SetHeight(HEADER_H + 4 + shown * (h + 2) + FOOTER_H)
     lootFrame.lootAll:SetEnabled(shown > 0)
+    ML.Reanchor()
 end
 
 local function placeLoot()
@@ -339,8 +351,12 @@ end
 local function lootAll()
     if lootPreview then return end
     -- a l envers : ramasser ne decale pas les emplacements restants
+    -- (objet du maitre du butin : sa liste s ouvre, comme au clic)
     for i = lootCount(), 1, -1 do
-        if slotData(i) then pcall(LootSlot, i) end
+        if slotData(i) then
+            ML.Select(i, nil)
+            pcall(LootSlot, i)
+        end
     end
 end
 
@@ -403,6 +419,7 @@ local function buildLoot()
     f:SetScript("OnHide", function()
         GameTooltip:Hide()
         lootPreview = nil
+        ML.Hide()
     end)
     f:Hide()
 end
@@ -410,12 +427,365 @@ end
 local function openLoot(preview)
     if not db or not lootFrame then return end
     if not preview and not db.enabled then return end
+    ML.Hide()
     wipe(cleared)
     lootPreview = preview
     placeLoot()
     refreshLoot()
     lootFrame:Show()
     lootFrame:Raise()
+end
+
+---------------------------------------------------------------------------
+-- Maitre du butin
+--   LootSlot sur un objet reserve au maitre du butin ne le ramasse pas : le
+--   client envoie OPEN_MASTER_LOOT_LIST (evenement synchrone, pendant
+--   l appel). Blizzard y repond par un menu ancre a
+--   LootFrame.selectedLootFrame puis par MasterLooterFrame, enfant de
+--   LootFrame (Blizzard_UIPanels_Game/Mainline/GroupLootFrame.lua, lu le
+--   11/12). Avec notre fenetre, LootFrame est range dans le parent cache et
+--   ses champs selected* restent vides : impossible d attribuer. D ou notre
+--   liste : GetMasterLootCandidate(slot, i) -> nom, classe, jeton de classe
+--   pour i = 1..40, GiveMasterLoot(slot, i), DoMasterLootRoll(slot) ;
+--   confirmation a partir de Constants.LootConsts.MasterLootQualityThreshold
+--   (4, epique) comme le jeu. Le menu de Blizzard, ouvert en meme temps et
+--   vide, est referme par Menu.GetManager():CloseMenus() (API publique).
+---------------------------------------------------------------------------
+
+local ML_COL_W, ML_ROW_H, ML_PER_COL, ML_ITEM_H = 110, 20, 10, 30
+local ML_FAKE = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN",
+                  "MAGE", "WARLOCK", "DRUID", "WARRIOR", "PRIEST", "MAGE" }
+
+local function mlText(v)
+    if readable(v) and type(v) == "string" and v ~= "" then return v end
+end
+
+local function mlThreshold()
+    local c = Constants and Constants.LootConsts
+    return num(c and c.MasterLootQualityThreshold) or 4
+end
+
+local function mlSort(a, b)
+    if a.class == b.class then return a.name < b.name end
+    return a.class < b.class
+end
+
+function ML.Hide()
+    if ML.frame then ML.frame:Hide() end
+end
+
+-- objet clique : garde jusqu a OPEN_MASTER_LOOT_LIST
+function ML.Select(slot, row)
+    if not row then
+        for _, b in ipairs(lootRows) do
+            if b.slot == slot and b:IsShown() then row = b break end
+        end
+    end
+    ML.sel = { slot = slot, row = row, d = slotData(slot), t = GetTime() }
+end
+
+-- joueurs qui peuvent recevoir l objet, tries par classe puis par nom
+function ML.Candidates(cur)
+    local list = {}
+    if cur.preview then
+        for i, token in ipairs(ML_FAKE) do
+            local cls = (ns.ClassName and ns.ClassName(token)) or token
+            list[#list + 1] = { index = i, name = string.format(L.LT_PREVIEW_PLAYER, i), class = cls, token = token }
+        end
+    else
+        for i = 1, num(MAX_RAID_MEMBERS) or 40 do
+            local ok, name, class, token = call(GetMasterLootCandidate, cur.slot, i)
+            name = ok and mlText(name)
+            if name then
+                list[#list + 1] = { index = i, name = name, class = mlText(class) or "", token = mlText(token) }
+            end
+        end
+    end
+    table.sort(list, mlSort)
+    return list
+end
+
+local function mlButtonEnter(self)
+    if self.name:IsTruncated() and self.who then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.who)
+        GameTooltip:Show()
+    end
+end
+
+local function mlButtonLeave(self)
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+
+local function mlMakeButton(f)
+    local b = CreateFrame("Button", nil, f)
+    b:SetSize(ML_COL_W, ML_ROW_H)
+    b:RegisterForClicks("LeftButtonUp")
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(1, 1, 1, 0.04)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    ns.UI.Gradient(hl, "HORIZONTAL", C.violet[1], C.violet[2], C.violet[3], 0.35, C.violet[1], C.violet[2], C.violet[3], 0.05)
+    b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.name:SetPoint("LEFT", 6, 0)
+    b.name:SetPoint("RIGHT", -2, 0)
+    b.name:SetJustifyH("LEFT")
+    b.name:SetWordWrap(false)
+    setFont(b.name, 11)
+    b:SetScript("OnClick", ML.OnPlayer)
+    b:SetScript("OnEnter", mlButtonEnter)
+    b:SetScript("OnLeave", mlButtonLeave)
+    return b
+end
+
+local function mlBuildItem(f)
+    f.border = f:CreateTexture(nil, "BORDER")
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(ML_ITEM_H - 6, ML_ITEM_H - 6)
+    f.icon:SetPoint("TOPLEFT", 8, -HEADER_H - 4)
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.border:SetPoint("TOPLEFT", f.icon, "TOPLEFT", -1, 1)
+    f.border:SetPoint("BOTTOMRIGHT", f.icon, "BOTTOMRIGHT", 1, -1)
+    f.item = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.item:SetPoint("LEFT", f.icon, "RIGHT", 8, 0)
+    f.item:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+    f.item:SetJustifyH("LEFT")
+    f.item:SetWordWrap(false)
+    setFont(f.item, 12)
+    local line = f:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("TOPLEFT", 1, -HEADER_H - ML_ITEM_H - 1)
+    line:SetPoint("TOPRIGHT", -1, -HEADER_H - ML_ITEM_H - 1)
+    line:SetHeight(1)
+    ns.NoSnap(line)
+    ns.UI.Gradient(line, "HORIZONTAL", C.gold[1], C.gold[2], C.gold[3], 0.7, C.gold[1], C.gold[2], C.gold[3], 0)
+end
+
+local function mlBuildFooter(f)
+    f.roll = ns.UI.Button(f, gameText("REQUEST_ROLL", L.LT_ML_ROLL), 120, ML.RequestRoll)
+    f.roll:SetPoint("BOTTOMLEFT", 4, 4)
+    f.roll:SetPoint("BOTTOMRIGHT", -4, 4)
+    f.yes = ns.UI.Button(f, gameText("YES", L.LT_ML_YES), 60, ML.ConfirmYes)
+    f.yes:SetPoint("BOTTOMLEFT", 4, 4)
+    f.yes:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -2, 4)
+    f.no = ns.UI.Button(f, gameText("NO", L.LT_ML_NO), 60, ML.ConfirmNo)
+    f.no:SetPoint("BOTTOMLEFT", f, "BOTTOM", 2, 4)
+    f.no:SetPoint("BOTTOMRIGHT", -4, 4)
+end
+
+function ML.Build()
+    local f = CreateFrame("Frame", "CorpUIMasterLootFrame", UIParent, "BackdropTemplate")
+    ML.frame = f
+    f:SetSize(240, 120)
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    ns.UI.SetBackdrop(f, 0.95)
+    ns.UI.Shadow(f, 4)
+
+    local head = f:CreateTexture(nil, "ARTWORK")
+    head:SetPoint("TOPLEFT", 1, -1)
+    head:SetPoint("TOPRIGHT", -1, -1)
+    head:SetHeight(HEADER_H)
+    ns.UI.Gradient(head, "HORIZONTAL", C.violet[1], C.violet[2], C.violet[3], 0.35, C.violet[1], C.violet[2], C.violet[3], 0.05)
+    f.title = f:CreateFontString(nil, "OVERLAY")
+    ns.UI.HeadFont(f.title, 12)
+    f.title:SetPoint("TOPLEFT", 8, -5)
+    f.title:SetPoint("RIGHT", -26, 0)
+    f.title:SetHeight(14)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+    f.title:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    f.title:SetText(gameText("ASSIGN_LOOT", L.LT_ML_ASSIGN))
+    local close = ns.UI.Button(f, "x", 18, ML.Hide)
+    close:SetSize(18, 18)
+    close:SetPoint("TOPRIGHT", -3, -2)
+
+    mlBuildItem(f)
+    f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    f.empty:SetPoint("TOPLEFT", 10, -HEADER_H - ML_ITEM_H - 8)
+    f.empty:SetText(L.LT_ML_NONE)
+    f.question = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.question:SetPoint("TOPLEFT", 10, -HEADER_H - ML_ITEM_H - 8)
+    f.question:SetJustifyH("LEFT")
+    mlBuildFooter(f)
+
+    f.buttons = {}
+    f:SetScript("OnHide", function(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        ML.cur, ML.pending = nil, nil
+    end)
+    f:Hide()
+end
+
+-- « Donner [objet] a Nom ? » (texte du jeu, sinon le notre)
+function ML.Question(p)
+    local d = (ML.cur and ML.cur.d) or {}
+    local r, g, b = qualityColor(d.quality)
+    local item = string.format("|cff%02x%02x%02x%s|r", math.floor(r * 255), math.floor(g * 255), math.floor(b * 255),
+        mlText(d.name) or "?")
+    local who = p.name
+    if p.token and ns.ClassHex then who = ns.ClassHex(p.token) .. p.name .. "|r" end
+    local ok, txt = pcall(string.format, gameText("CONFIRM_LOOT_DISTRIBUTION", L.LT_ML_CONFIRM), item, who)
+    if ok and type(txt) == "string" then return txt end
+    return item .. " > " .. who
+end
+
+function ML.FillItem()
+    local f, d = ML.frame, (ML.cur and ML.cur.d) or {}
+    if not pcall(f.icon.SetTexture, f.icon, d.tex) then f.icon:SetTexture(nil) end
+    local r, g, b = qualityColor(d.quality)
+    if d.coin then r, g, b = C.gold[1], C.gold[2], C.gold[3] end
+    if not pcall(f.item.SetText, f.item, d.name) then f.item:SetText("?") end
+    f.item:SetTextColor(r, g, b)
+    f.border:SetColorTexture(r * 0.8, g * 0.8, b * 0.8, 1)
+end
+
+function ML.Layout()
+    local f, cur = ML.frame, ML.cur
+    if not f or not cur then return end
+    local list, pending = ML.list or {}, ML.pending
+    local n = #list
+    local cols = math.max(math.ceil(n / ML_PER_COL), n > 5 and 2 or 1)
+    local rows = math.max(1, math.ceil(n / cols))
+    local top = HEADER_H + ML_ITEM_H + 4
+    local width = math.max(220, 12 + cols * (ML_COL_W + 2))
+    for i, p in ipairs(list) do
+        local b = f.buttons[i]
+        if not b then
+            b = mlMakeButton(f)
+            f.buttons[i] = b
+        end
+        local c, r = math.floor((i - 1) / rows), (i - 1) % rows
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", 6 + c * (ML_COL_W + 2), -top - r * ML_ROW_H)
+        b.index, b.who, b.token = p.index, p.name, p.token
+        b.name:SetText(p.name)
+        if p.token then b.name:SetTextColor(ns.ClassColor(p.token)) else b.name:SetTextColor(1, 1, 1) end
+        b.bg:SetShown(r % 2 == 0)
+        b:SetShown(not pending)
+    end
+    for i = n + 1, #f.buttons do f.buttons[i]:Hide() end
+    local body
+    if pending then
+        f.question:SetWidth(width - 20)
+        f.question:SetText(ML.Question(pending))
+        body = (num(f.question:GetStringHeight()) or 14) + 16
+    elseif n == 0 then
+        body = 28
+    else
+        body = rows * ML_ROW_H + 8
+    end
+    f.question:SetShown(pending and true or false)
+    f.empty:SetShown(not pending and n == 0)
+    f.roll:SetShown(not pending)
+    f.yes:SetShown(pending and true or false)
+    f.no:SetShown(pending and true or false)
+    f:SetSize(width, top + body + FOOTER_H)
+end
+
+function ML.Place()
+    local f, row = ML.frame, ML.cur and ML.cur.row
+    f:SetScale(((db and db.scale) or 100) / 100)
+    f:ClearAllPoints()
+    if row and row:IsShown() then
+        -- l objet de la liste en face de la ligne cliquee
+        f:SetPoint("TOPLEFT", row, "TOPRIGHT", 8, HEADER_H + 4)
+    elseif lootFrame and lootFrame:IsShown() then
+        f:SetPoint("TOPLEFT", lootFrame, "TOPRIGHT", 4, 0)
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER")
+    end
+end
+
+-- les lignes se decalent quand un objet part : on suit celle de l objet
+function ML.Reanchor()
+    local f, cur = ML.frame, ML.cur
+    if not f or not f:IsShown() or not cur or cur.preview then return end
+    cur.row = nil
+    for _, b in ipairs(lootRows) do
+        if b.slot == cur.slot and b:IsShown() then cur.row = b break end
+    end
+    ML.Place()
+end
+
+function ML.Open(cur)
+    if not ML.frame then ML.Build() end
+    ML.cur, ML.pending = cur, nil
+    ML.list = ML.Candidates(cur)
+    ML.FillItem()
+    ML.Layout()
+    ML.Place()
+    ML.frame:Show()
+    ML.frame:Raise()
+end
+
+-- OPEN_MASTER_LOOT_LIST : vrai si l objet vient d etre clique chez nous
+function ML.OnOpenList()
+    local s = ML.sel
+    ML.sel = nil
+    if not s or not db.enabled or GetTime() - s.t > 3 then return false end
+    ML.Open(s)
+    return true
+end
+
+-- UPDATE_MASTER_LOOT_LIST : quelqu un arrive ou part
+function ML.Refresh()
+    local f, cur = ML.frame, ML.cur
+    if not f or not f:IsShown() or not cur or cur.preview then return end
+    ML.list = ML.Candidates(cur)
+    ML.Layout()
+end
+
+function ML.OnCleared(slot)
+    local cur = ML.cur
+    if cur and not cur.preview and cur.slot == slot then ML.Hide() end
+end
+
+-- le menu de Blizzard (ancre sur rien, liste vide) ouvert au meme evenement
+function ML.CloseBlizzardMenu()
+    local ok, m = call(Menu and Menu.GetManager)
+    if ok and type(m) == "table" and m.CloseMenus then pcall(m.CloseMenus, m) end
+end
+
+function ML.Preview(row)
+    local d = lootPreview and lootPreview[row.slot]
+    if d then ML.Open({ slot = row.slot, row = row, d = d, preview = true }) end
+end
+
+function ML.OnPlayer(b)
+    local cur = ML.cur
+    if not cur or not b.index then return end
+    local q = num(cur.d and cur.d.quality)
+    if q == nil or q >= mlThreshold() then
+        ML.pending = { index = b.index, name = b.who, token = b.token }
+        ML.Layout()
+    else
+        ML.Give(b.index)
+    end
+end
+
+function ML.Give(index)
+    local cur = ML.cur
+    if cur and not cur.preview then pcall(GiveMasterLoot, cur.slot, index) end
+    ML.Hide()
+end
+
+function ML.ConfirmYes()
+    local p = ML.pending
+    if p then ML.Give(p.index) end
+end
+
+function ML.ConfirmNo()
+    ML.pending = nil
+    ML.Layout()
+end
+
+function ML.RequestRoll()
+    local cur = ML.cur
+    if cur and not cur.preview then pcall(DoMasterLootRoll, cur.slot) end
+    ML.Hide()
 end
 
 ---------------------------------------------------------------------------
@@ -1369,12 +1739,20 @@ ev:SetScript("OnEvent", function(_, event, ...)
         local slot = ...
         if num(slot) and not lootPreview then
             cleared[slot] = true
+            ML.OnCleared(slot)
             if lootFrame:IsShown() then refreshLoot() end
         end
     elseif event == "LOOT_SLOT_CHANGED" then
         if lootFrame:IsShown() and not lootPreview then refreshLoot() end
     elseif event == "LOOT_CLOSED" then
-        if not lootPreview then lootFrame:Hide() end
+        if not lootPreview then
+            lootFrame:Hide()
+            ML.Hide()
+        end
+    elseif event == "OPEN_MASTER_LOOT_LIST" then
+        if ML.OnOpenList() and C_Timer then C_Timer.After(0, ML.CloseBlizzardMenu) end
+    elseif event == "UPDATE_MASTER_LOOT_LIST" then
+        ML.Refresh()
     elseif event == "START_LOOT_ROLL" then
         local rollID, rollTime = ...
         addRoll(rollID, rollTime)
@@ -1409,7 +1787,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED",
-                     "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "MAIN_SPEC_NEED_ROLL",
+                     "OPEN_MASTER_LOOT_LIST", "UPDATE_MASTER_LOOT_LIST", "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "MAIN_SPEC_NEED_ROLL",
                      "CHAT_MSG_LOOT", "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER",
                      "LOOT_HISTORY_CLEAR_HISTORY", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
     pcall(ev.RegisterEvent, ev, e)
