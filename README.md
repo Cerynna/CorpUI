@@ -64,7 +64,7 @@ CorpUI remplace l'interface du jeu par un ensemble de modules cohérents, du cad
 | **Rappels** | Tes buffs personnels et enchantements d'arme manquants, un clic pour les lancer. | `/corp rappels` |
 | **Recharges** | Suivi des temps de recharge du groupe et du raid, barre de recharges personnelle. | `/corp cd` |
 | **Notes de raid** | Notes partagées avec le groupe façon MRT : éditeur, fenêtre de note, marqueurs. | `/corp note` |
-| **Barre de raid** | Marqueurs de cible et au sol, appel, vérification des rôles, décompte de pull. | `/corp raid` |
+| **Barre de raid** | Marqueurs de cible et au sol, appel, vérification des rôles, décompte de pull ; lance le journal de combat (format avancé, pour Warcraft Logs) en entrant en raid. | `/corp raid` |
 | **Invitations** | Invite automatiquement les joueurs qui envoient un mot clé (`+1`). | `/corp inv` |
 | **Sorts au clic** | Lancer un sort en cliquant sur un cadre CorpUI. | `/corp clics` |
 | **Qui a CorpUI** | Les joueurs de ta guilde et de ton groupe qui utilisent CorpUI. Quand l'un d'eux a une version plus récente, une fenêtre te le dit, avec le lien de téléchargement à copier (`/corp qui test` pour la voir). | `/corp qui` |

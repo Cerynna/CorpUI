@@ -604,7 +604,7 @@ local function changed()
 end
 
 local function buildWindow()
-    win = ns.UI.Window("CorpUIRaidOptions", ns.TITLE .. " - " .. L.MOD_RAID, nil, 440, 400)
+    win = ns.UI.Window("CorpUIRaidOptions", ns.TITLE .. " - " .. L.MOD_RAID, nil, 440, 452)
     local form = ns.UI.Form(win, -34, changed)
     local function check(key, text)
         form:Check(text, function() return db[key] end, function(v) db[key] = v end)
@@ -633,6 +633,14 @@ local function buildWindow()
     form:Number(L.RAID_OPT_PULL, function() return db.pull end, function(v) db.pull = v end, 3, 60, 1)
     form:EndColumns()
     check("bigTimer", L.RAID_OPT_BIG)
+    -- journal de combat automatique (Journal.lua) : regarde tout de suite
+    -- quand on coche
+    form:Gap(4)
+    form:Header(L.RAID_OPT_LOGHEAD)
+    form:Check(L.RAID_OPT_LOG, function() return db.autoLog end, function(v)
+        db.autoLog = v and true or false
+        if v and ns.RaidLogCheck then ns.RaidLogCheck() end
+    end)
     local hint = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("TOPLEFT", win, "TOPLEFT", 8, form.y - 6)
     hint:SetPoint("TOPRIGHT", win, "TOPRIGHT", -8, form.y - 6)
@@ -660,6 +668,7 @@ local function diag()
         "combat=" .. tostring(InCombatLockdown() and true or false) .. " bar=" .. tostring(bar and bar:IsShown() or false)
             .. " driver=" .. tostring(lastDriver),
     }
+    if ns.RaidLogDiag then table.insert(out, ns.RaidLogDiag()) end
     if db then db.diag = out end
     ns.Say("raid diag")
     for _, line in ipairs(out) do ns.Chat("  " .. line) end

@@ -30,3 +30,4 @@
 
 Raid\Strings.lua
 Raid\Raid.lua
+Raid\Journal.lua
