@@ -81,7 +81,7 @@
       AH.PageLabel(key) libelle de la page key, comme dans le menu (nil si
                         inconnue) : lien de retour du fil d achat (Fil.lua)
       AH.FullDB()       CorpUIDB.auction.full = { page, subs = { [page] = sub }, open }
-    Cles et ordres des pages : home 0, deals 10, shop 20, writs 30, ess 40,
+    Cles et ordres des pages : home 0, deals 10, bulkde 15, shop 20, writs 30, ess 40,
     mine 50, book 60, sellcfg 70.
 
     Taint : rien n est ecrit dans les cadres ou tables de Blizzard, aucun
