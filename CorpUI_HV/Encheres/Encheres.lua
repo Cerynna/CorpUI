@@ -29,7 +29,10 @@
         scan complet (lecture seule des resultats de Blizzard) ;
       - lignes de prix dans le bandeau d Infobulles (notre cadre, aucun
         crochet sur les infobulles de Blizzard) : prix mini, pile, valeur
-        marche, historique, nombre possede sur tous les persos ;
+        marche, historique, nombre possede sur tous les persos ; puis
+        (15/12, case « Prix de l autre HV ») une ligne pour l autre HV :
+        hors HV et a l HV de faction, l HV neutre ; a l HV neutre, celui
+        de la faction (prix mini, valeur marche, age) ;
       - API pour les autres modules (Metiers...) :
           ns.AHPrice(itemID ou lien) -> prix, age, moyenne, quantite, jours
                                         (prix en cuivre NON arrondi : 0.25
@@ -1542,6 +1545,30 @@ local function vendorPrice(link)
 end
 ns.AHVendorPrice = vendorPrice
 
+-- l autre HV que celui de la base lue : cle de sa base, libelle de sa ligne
+local function otherHouse()
+    local k = homeKey()
+    if house ~= "neutral" then return (realmName or k) .. "-Neutral", L.AH_TIP_NEUTRAL end
+    local f = str(call(UnitFactionGroup, "player"))
+    local name = (f == "Alliance" and str(_G.FACTION_ALLIANCE)) or (f == "Horde" and str(_G.FACTION_HORDE)) or f or "?"
+    return k, string.format(L.AH_TIP_HOUSE, name)
+end
+
+-- ligne de l autre HV : prix mini, valeur marche, age ; nil s il n a pas
+-- vu l objet
+local function otherLine(id)
+    local key, label = otherHouse()
+    local r = db.realms[key]
+    local rec = type(r) == "table" and type(r.items) == "table" and decode(r.items[id]) or nil
+    if not rec then return nil end
+    local s = gold(label) .. " " .. ns.AHMoney(rec.p)
+    local market = opts.market and marketValue(rec)
+    if market and ns.AHMoney(market) ~= ns.AHMoney(rec.p) then
+        s = s .. " |cff9d9d9d·|r " .. L.AH_TIP_MKT .. " " .. ns.AHMoney(market)
+    end
+    return s .. " |cff9d9d9d(" .. ns.FormatAgo(rec.t) .. ")|r"
+end
+
 -- fn(infobulle, lien, lignes) : ajoute les lignes de prix
 local function tipLines(tip, link, out)
     if not db or not opts.tip or issecret(link) or type(link) ~= "string" then return end
@@ -1559,7 +1586,8 @@ local function tipLines(tip, link, out)
             local age = ns.FormatAgo(rec.t)
             -- variante a suffixe : le prix est celui de l itemID (toutes variantes)
             if hasSuffix(link) then age = age .. ", " .. L.AH_VARIANTS end
-            lines[1] = gold(L.AH_TIP) .. " " .. ns.AHMoney(rec.p) .. " |cff9d9d9d(" .. age .. ")|r"
+            local head = house == "neutral" and L.AH_TIP_NEUTRAL or L.AH_TIP
+            lines[1] = gold(head) .. " " .. ns.AHMoney(rec.p) .. " |cff9d9d9d(" .. age .. ")|r"
             if count and count > 1 then
                 -- prix unitaire non arrondi x pile, arrondi une seule fois
                 lines[#lines + 1] = gold(string.format(L.AH_TIP_STACK, count)) .. " " .. ns.AHMoney(rec.p * count)
@@ -1575,6 +1603,10 @@ local function tipLines(tip, link, out)
                     lines[#lines + 1] = gold(string.format(L.AH_TIP_AVG, n)) .. " " .. ns.AHMoney(h)
                 end
             end
+        end
+        if opts.other then
+            local o = otherLine(id)
+            if o then lines[#lines + 1] = o end
         end
         if opts.vendor then
             local v = vendorPrice(link)
@@ -1631,6 +1663,7 @@ local function buildPanel()
     form:Check(L.AH_OPT_AVG, function() return opts.avg end, function(v) opts.avg = v end)
     form:Check(L.AH_OPT_OWNED, function() return opts.owned end, function(v) opts.owned = v end)
     form:Check(L.AH_OPT_VENDOR, function() return opts.vendor end, function(v) opts.vendor = v end)
+    form:Check(L.AH_OPT_OTHER, function() return opts.other end, function(v) opts.other = v end)
     form:EndColumns()
     form:Number(L.AH_OPT_DAYS, function() return opts.days end, function(v) opts.days = v end, 2, MAX_HIST, 1)
     -- reglages des onglets du volet (Vente...)
@@ -1723,6 +1756,7 @@ local function init()
     if opts.market == nil then opts.market = true end
     if opts.owned == nil then opts.owned = true end
     if opts.vendor == nil then opts.vendor = false end
+    if opts.other == nil then opts.other = true end
     if opts.capture == nil then opts.capture = true end
     if type(opts.days) ~= "number" then opts.days = 7 end
     opts.days = math.max(2, math.min(MAX_HIST, math.floor(opts.days)))
