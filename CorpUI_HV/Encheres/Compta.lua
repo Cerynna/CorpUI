@@ -56,7 +56,9 @@ local function ledger()
     local db = AH.DB()
     if not db then return nil end
     if type(db.ledger) ~= "table" then db.ledger = {} end
-    local key = (ns.AHRealmKey and ns.AHRealmKey()) or "?"
+    -- cle de l HV de faction meme a un HV neutre (15/12) : les courriers de
+    -- ventes arrivent HV ferme, un seul livre de comptes par royaume
+    local key = (ns.AHHomeKey and ns.AHHomeKey()) or (ns.AHRealmKey and ns.AHRealmKey()) or "?"
     local r = db.ledger[key]
     if type(r) ~= "table" then
         r = {}

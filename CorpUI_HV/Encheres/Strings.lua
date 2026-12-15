@@ -24,6 +24,7 @@ ns.AddStrings({
         AH_CLEAR = "Clear prices", AH_SURE = "Sure?", AH_CLEARED = "prices cleared (%s).",
         AH_HINT = "Open the auction house: the Scan button sits under its window, on the right. The average is the median of each day's lowest price, so an odd price barely moves it.",
         AH_DIAG = "last scan: %d rows from index %d, %d with a buyout, %d skipped.", AH_DIAG_NONE = "no scan recorded yet.",
+        AH_HOUSE_NEUTRAL = "Neutral AH", AH_HOUSE_NEUTRAL_TIP = "Prices kept apart for this neutral auction house (Booty Bay, Gadgetzan, Everlook): they are not those of your faction's.",
     },
     frFR = {
         MOD_AH = "Hôtel des ventes", AH_DESC = "scan complet de l'hôtel des ventes, prix dans les infobulles",
@@ -46,6 +47,7 @@ ns.AddStrings({
         AH_CLEAR = "Effacer les prix", AH_SURE = "Sûr ?", AH_CLEARED = "prix effacés (%s).",
         AH_HINT = "Ouvre l'hôtel des ventes : le bouton Scanner est sous sa fenêtre, à droite. La moyenne est la médiane des prix les plus bas de chaque jour : un prix anormal ne la fait presque pas bouger.",
         AH_DIAG = "dernier scan : %d lignes à partir de l'index %d, %d avec achat immédiat, %d ignorées.", AH_DIAG_NONE = "aucun scan enregistré pour l'instant.",
+        AH_HOUSE_NEUTRAL = "HV neutre", AH_HOUSE_NEUTRAL_TIP = "Prix rangés à part pour cet HV neutre (Baie-du-Butin, Gadgetzan, Long-guet) : ce ne sont pas ceux de l'HV de ta faction.",
     },
     deDE = {
         MOD_AH = "Auktionshaus", AH_DESC = "vollständiger Scan des Auktionshauses, Preise in den Tooltips",
@@ -68,6 +70,7 @@ ns.AddStrings({
         AH_CLEAR = "Preise löschen", AH_SURE = "Sicher?", AH_CLEARED = "Preise gelöscht (%s).",
         AH_HINT = "Öffne das Auktionshaus: Der Knopf Scannen sitzt rechts unter dem Fenster. Der Durchschnitt ist der Median der niedrigsten Tagespreise, ein Ausreißer bewegt ihn kaum.",
         AH_DIAG = "letzter Scan: %d Zeilen ab Index %d, %d mit Sofortkauf, %d übersprungen.", AH_DIAG_NONE = "noch kein Scan gespeichert.",
+        AH_HOUSE_NEUTRAL = "Neutrales AH", AH_HOUSE_NEUTRAL_TIP = "Preise für dieses neutrale Auktionshaus (Beutebucht, Gadgetzan, Ewige Warte) getrennt gespeichert: nicht die deiner Fraktion.",
     },
     esES = {
         MOD_AH = "Casa de subastas", AH_DESC = "escaneo completo de la casa de subastas, precios en las descripciones",
@@ -90,6 +93,7 @@ ns.AddStrings({
         AH_CLEAR = "Borrar precios", AH_SURE = "¿Seguro?", AH_CLEARED = "precios borrados (%s).",
         AH_HINT = "Abre la casa de subastas: el botón Escanear está debajo de su ventana, a la derecha. La media es la mediana del precio más bajo de cada día: un precio anómalo apenas la mueve.",
         AH_DIAG = "último escaneo: %d filas desde el índice %d, %d con compra inmediata, %d ignoradas.", AH_DIAG_NONE = "todavía no hay ningún escaneo guardado.",
+        AH_HOUSE_NEUTRAL = "Subasta neutral", AH_HOUSE_NEUTRAL_TIP = "Precios guardados aparte para esta casa de subastas neutral (Bahía del Botín, Gadgetzan, Vista Eterna): no son los de tu facción.",
     },
     ptBR = {
         MOD_AH = "Casa de Leilões", AH_DESC = "varredura completa da casa de leilões, preços nas dicas",
@@ -112,6 +116,7 @@ ns.AddStrings({
         AH_CLEAR = "Apagar preços", AH_SURE = "Certeza?", AH_CLEARED = "preços apagados (%s).",
         AH_HINT = "Abra a casa de leilões: o botão Escanear fica sob a janela, à direita. A média é a mediana do menor preço de cada dia: um preço fora do normal quase não a altera.",
         AH_DIAG = "última varredura: %d linhas a partir do índice %d, %d com arremate, %d ignoradas.", AH_DIAG_NONE = "nenhuma varredura registrada ainda.",
+        AH_HOUSE_NEUTRAL = "Leilão neutro", AH_HOUSE_NEUTRAL_TIP = "Preços guardados à parte para esta casa de leilões neutra (Angra do Butim, Gadgetzan, Vigia Eterna): não são os da sua facção.",
     },
     itIT = {
         MOD_AH = "Casa d'aste", AH_DESC = "scansione completa della casa d'aste, prezzi nei suggerimenti",
@@ -134,6 +139,7 @@ ns.AddStrings({
         AH_CLEAR = "Cancella prezzi", AH_SURE = "Sicuro?", AH_CLEARED = "prezzi cancellati (%s).",
         AH_HINT = "Apri la casa d'aste: il pulsante Scansiona è sotto la finestra, a destra. La media è la mediana del prezzo più basso di ogni giorno: un prezzo anomalo la sposta appena.",
         AH_DIAG = "ultima scansione: %d righe dall'indice %d, %d con acquisto immediato, %d ignorate.", AH_DIAG_NONE = "nessuna scansione registrata finora.",
+        AH_HOUSE_NEUTRAL = "Asta neutrale", AH_HOUSE_NEUTRAL_TIP = "Prezzi tenuti a parte per questa casa d'aste neutrale (Baia del Bottino, Gadgetzan, Lungavista): non sono quelli della tua fazione.",
     },
     ruRU = {
         MOD_AH = "Аукцион", AH_DESC = "полное сканирование аукциона, цены в подсказках",
@@ -156,6 +162,7 @@ ns.AddStrings({
         AH_CLEAR = "Стереть цены", AH_SURE = "Точно?", AH_CLEARED = "цены стёрты (%s).",
         AH_HINT = "Откройте аукцион: кнопка «Сканировать» под его окном справа. Среднее — медиана самых низких цен за каждый день, поэтому случайная цена почти не влияет на него.",
         AH_DIAG = "последний скан: %d строк с индекса %d, %d с выкупом, %d пропущено.", AH_DIAG_NONE = "сканов пока нет.",
+        AH_HOUSE_NEUTRAL = "Нейтральный аукцион", AH_HOUSE_NEUTRAL_TIP = "Цены этого нейтрального аукциона (Пиратская Бухта, Прибамбасск, Круговзор) хранятся отдельно: это не цены вашей фракции.",
     },
     zhCN = {
         MOD_AH = "拍卖行", AH_DESC = "完整扫描拍卖行，在鼠标提示中显示价格",
@@ -178,6 +185,7 @@ ns.AddStrings({
         AH_CLEAR = "清除价格", AH_SURE = "确定？", AH_CLEARED = "已清除价格（%s）。",
         AH_HINT = "打开拍卖行：“扫描”按钮位于窗口下方右侧。均价是每天最低价的中位数，个别异常价格几乎不会影响它。",
         AH_DIAG = "上次扫描：共%d行（起始索引%d），%d件可一口价，跳过%d行。", AH_DIAG_NONE = "还没有扫描记录。",
+        AH_HOUSE_NEUTRAL = "中立拍卖行", AH_HOUSE_NEUTRAL_TIP = "此中立拍卖行（藏宝海湾、加基森、永望镇）的价格单独保存：与你阵营拍卖行的价格不同。",
     },
     zhTW = {
         MOD_AH = "拍賣場", AH_DESC = "完整掃描拍賣場，在滑鼠提示中顯示價格",
@@ -200,6 +208,7 @@ ns.AddStrings({
         AH_CLEAR = "清除價格", AH_SURE = "確定？", AH_CLEARED = "已清除價格（%s）。",
         AH_HINT = "打開拍賣場：「掃描」按鈕位於視窗下方右側。均價是每天最低價的中位數，個別異常價格幾乎不會影響它。",
         AH_DIAG = "上次掃描：共%d行（起始索引%d），%d件可直購，略過%d行。", AH_DIAG_NONE = "還沒有掃描紀錄。",
+        AH_HOUSE_NEUTRAL = "中立拍賣場", AH_HOUSE_NEUTRAL_TIP = "此中立拍賣場（藏寶海灣、加基森、永望鎮）的價格單獨保存：與你陣營拍賣場的價格不同。",
     },
     koKR = {
         MOD_AH = "경매장", AH_DESC = "경매장 전체 검색, 툴팁에 가격 표시",
@@ -222,5 +231,6 @@ ns.AddStrings({
         AH_CLEAR = "가격 지우기", AH_SURE = "확실합니까?", AH_CLEARED = "가격을 지웠습니다 (%s).",
         AH_HINT = "경매장을 여세요: 검색 버튼은 창 아래 오른쪽에 있습니다. 평균은 매일 최저가의 중앙값이라 이상한 가격은 거의 영향을 주지 않습니다.",
         AH_DIAG = "마지막 검색: %d행 (시작 인덱스 %d), 즉시 구매 %d건, 건너뜀 %d건.", AH_DIAG_NONE = "아직 검색 기록이 없습니다.",
+        AH_HOUSE_NEUTRAL = "중립 경매장", AH_HOUSE_NEUTRAL_TIP = "이 중립 경매장(무법항, 가젯잔, 눈망루 마을)의 가격은 따로 저장됩니다: 진영 경매장의 가격과 다릅니다.",
     },
 })

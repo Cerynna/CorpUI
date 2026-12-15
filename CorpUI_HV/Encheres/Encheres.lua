@@ -10,7 +10,17 @@
         image (pas de gel), seulement les ventes avec achat immediat ;
         prix unitaire = achat immediat / quantite ; minimum par objet, et
         echelle des prix (les moins chers d abord, jusqu a 1000 exemplaires) ;
-      - base au niveau du compte, par royaume et faction ;
+      - base au niveau du compte, par royaume et par HV (15/12) : celle
+        de l HV de faction ("Royaume-Faction") et celle de l HV neutre
+        ("Royaume-Neutral" : Baie-du-Butin, Gadgetzan, Long-guet), qui
+        n ont pas les memes prix. HV neutre reconnu a l ouverture : le
+        commissaire-priseur n est ni de l Alliance ni de la Horde
+        (UnitFactionGroup("npc") vide), ou zone d un HV neutre. Tant que
+        l HV neutre est ouvert, tout lit et ecrit sa base (scan, recherches,
+        infobulles, pages) ; HV ferme : celle de l HV de faction. Delai
+        entre deux scans complets compte pour les deux (base de faction) ;
+        Compta range toujours ses operations sous la cle de faction
+        (ns.AHHomeKey) ;
       - valeur marche de chaque releve (facon TSM) : moyenne des 15 a 30 %
         d exemplaires les moins chers, coupee au premier saut de prix de
         20 %, sans les prix a plus de 1,5 ecart-type ; gardee par jour ;
@@ -39,8 +49,8 @@
           ns.AHListen(fn)            -> fn() apres chaque mise a jour
     Rien en combat : bouton grise, lecture en pause.
     Limites : variantes a suffixe ("de l ours") confondues sous l itemID
-    (signale dans l infobulle) ; HV neutre non distingue (le diagnostic
-    garde la faction du commissaire-priseur pour le verifier en jeu).
+    (signale dans l infobulle). Diagnostic (/corp hv diag) : faction du
+    commissaire-priseur, HV reconnu et carte au dernier scan complet.
 ----------------------------------------------------------------------------]]
 
 local _, ns = ...
@@ -68,7 +78,9 @@ local BAR_W, BAR_H = 400, 24
 
 local db          -- CorpUIDB.auction
 local opts        -- db.opts
-local realmKey    -- "Royaume-Faction"
+local realmKey    -- "Royaume-Faction" (HV de faction)
+local realmName   -- "Royaume"
+local house = "home"   -- HV ouvert : "home" (faction, et HV ferme) ou "neutral"
 local cache = {}  -- itemID -> enregistrement decode (false : inconnu)
 local version = 0 -- change a chaque mise a jour (caches des infobulles)
 function ns.AHDataVersion() return version end
@@ -339,19 +351,31 @@ local function dayOf(s)
     return d and tonumber(d, 36)
 end
 
-local function currentRealmKey()
+-- cle de la base de l HV de faction : "Royaume-Faction"
+local function homeKey()
     if realmKey then return realmKey end
     -- royaume vide depuis le 21/11 : le dernier connu (Core.lua)
     local r = (ns.RealmName and ns.RealmName()) or str(call(GetRealmName)) or "?"
+    realmName = r
     local f = str(call(UnitFactionGroup, "player"))
     if not f then return r end
     realmKey = r .. "-" .. f
     return realmKey
 end
 
-local function realm(create)
+-- cle de la base de l HV ouvert : "Royaume-Neutral" pour un HV neutre,
+-- sinon (et HV ferme) celle de l HV de faction
+local function currentRealmKey()
+    local k = homeKey()
+    if house == "neutral" then return (realmName or k) .. "-Neutral" end
+    return k
+end
+
+-- key : une autre base que celle de l HV ouvert (homeKey() : le delai
+-- entre deux scans, commun aux deux HV)
+local function realm(create, key)
     if not db then return nil end
-    local key = currentRealmKey()
+    key = key or currentRealmKey()
     local r = db.realms[key]
     if type(r) ~= "table" then
         if not create then return nil, key end
@@ -619,7 +643,7 @@ function ns.AHSource(item, key)
 end
 
 local function cooldownLeft()
-    local r = realm(false)
+    local r = realm(false, homeKey())
     local last = r and num(r.lastReq)
     if not last then return 0 end
     return math.max(0, last + COOLDOWN - time())
@@ -648,7 +672,8 @@ function ns.AHScanInfo()
         items = (r and r.nItems) or 0,
         auctions = (r and r.nAuctions) or 0,
         lastScan = r and r.lastScan,
-        lastRequest = r and r.lastReq,
+        lastRequest = (realm(false, homeKey()) or {}).lastReq,
+        house = house,                     -- "home" ou "neutral" (HV ouvert)
         wait = cooldownLeft(),             -- secondes avant le prochain scan
     }
 end
@@ -786,7 +811,7 @@ local function startRead()
     -- diagnostic garde a part : il ne remplace celui de la base qu a la fin
     -- d un scan complet (un scan interrompu n efface pas le precedent)
     scan.diag = { at = time(), n = scan.n, base = scan.base, probe0 = ok and num(id) or "nil", npc = scan.npc,
-                  rows = {}, stacks = {} }
+                  house = house, map = scan.map, rows = {}, stacks = {} }
     setState("read")
 end
 
@@ -966,6 +991,38 @@ local function npcFaction()
     return type(f) == "string" and f or "nil"
 end
 
+-- zones (uiMapID) des HV neutres : Strangleronce (Baie-du-Butin), Tanaris
+-- (Gadgetzan), Berceau-de-l Hiver (Long-guet) ; aucun HV de faction n y est
+local NEUTRAL_MAPS = { [1434] = true, [1446] = true, [1452] = true }
+
+local function mapID()
+    local f = C_Map and C_Map.GetBestMapForUnit
+    return num(call(f, "player"))
+end
+
+-- HV ouvert : neutre si le commissaire-priseur n est ni de l Alliance ni de
+-- la Horde (gobelins du Cartel), ou dans la zone d un HV neutre ; sinon HV
+-- de faction. Rend "neutral" ou "home", et la faction lue.
+local function detectHouse()
+    local f = npcFaction()
+    if f == "nil" or f == "Neutral" then return "neutral", f end
+    local m = mapID()
+    if m and NEUTRAL_MAPS[m] then return "neutral", f end
+    return "home", f
+end
+
+-- autre HV : autre base (valeurs decodees oubliees, pages et infobulles
+-- prevenues par notify)
+local function setHouse(h)
+    if h ~= "neutral" then h = "home" end
+    if h == house then return end
+    house = h
+    wipe(cache)
+    notify()
+end
+ns.AHHouse = function() return house end
+ns.AHHomeKey = homeKey
+
 -- clic sur Scanner (clic materiel : ReplicateItems n est pas protegee)
 local function startScan()
     if not db then return end
@@ -982,11 +1039,14 @@ local function startScan()
         local ok, ready = pcall(ah.IsThrottledMessageSystemReady)
         if ok and not issecret(ready) and ready == false then ns.Say(L.AH_BUSY) return end
     end
-    local r = realm(true)
+    -- HV reconnu a nouveau (PNJ pas encore la a l ouverture)
+    local h, f = detectHouse()
+    setHouse(h)
+    local r = realm(true, homeKey())
     local prev = r.lastReq
     scan.before = numRows() or 0
     scan.late = nil
-    scan.npc = npcFaction()
+    scan.npc, scan.map = f, mapID()
     setState("wait")
     r.lastReq = time()
     local ok, err = pcall(ah.ReplicateItems)
@@ -1204,13 +1264,14 @@ local function idleText()
 end
 
 local function statusText()
+    local tag = house == "neutral" and ("|cffffd100" .. L.AH_HOUSE_NEUTRAL .. "|r  ·  ") or ""
     local active = activeText()
-    if active then return active end
+    if active then return tag .. active end
     local r = realm(false)
     local last = r and num(r.lastScan)
     local state = idleText()
-    if last then return "|cff9d9d9d" .. string.format(L.AH_LAST, ns.FormatAgo(last)) .. "|r  ·  " .. state end
-    return state
+    if last then return tag .. "|cff9d9d9d" .. string.format(L.AH_LAST, ns.FormatAgo(last)) .. "|r  ·  " .. state end
+    return tag .. state
 end
 
 -- infobulle du bouton, y compris grise : elle dit pourquoi
@@ -1219,6 +1280,7 @@ local function buttonTip(self)
     t:AddLine(L.MOD_AH)
     t:AddLine(L.AH_BTN_TIP, 1, 1, 1, true)
     t:AddLine(L.AH_BTN_TIP2, 0.7, 0.7, 0.7, true)
+    if house == "neutral" then t:AddLine(L.AH_HOUSE_NEUTRAL_TIP, 1, 0.82, 0, true) end
     local r = realm(false)
     if r and num(r.lastScan) then
         t:AddLine(string.format(L.AH_LAST, ns.FormatAgo(r.lastScan)), 1, 0.82, 0.25)
@@ -1342,7 +1404,7 @@ local function tick()
             toSettle(n)
         elseif GetTime() - scan.since > TIMEOUT then
             abort(L.AH_NO_REPLY)
-            local r = realm(false)
+            local r = realm(false, homeKey())
             scan.late = (r and num(r.lastReq)) or time()
         end
     elseif scan.state == "settle" then
@@ -1543,7 +1605,8 @@ local function refreshPanel()
     if not panel or not statsText then return end
     local info = ns.AHScanInfo()
     local last = info.lastScan and ns.FormatAgo(info.lastScan) or L.AH_NEVER
-    local s = string.format(L.AH_STATS, info.realm, info.items, last)
+    local name = info.house == "neutral" and ((realmName or "?") .. " · " .. L.AH_HOUSE_NEUTRAL) or info.realm
+    local s = string.format(L.AH_STATS, name, info.items, last)
     if info.lastScan then s = s .. "\n" .. string.format(L.AH_STATS2, info.auctions) end
     statsText:SetText(s)
 end
@@ -1635,7 +1698,8 @@ local function slash(input)
         end
         for _, row in ipairs(d.rows or {}) do show("", row) end
         for _, row in ipairs(d.stacks or {}) do show("stack ", row) end
-        ns.Chat("  npc faction: " .. tostring(d.npc) .. "  errors: " .. tostring(d.errors or 0))
+        ns.Chat("  npc faction: " .. tostring(d.npc) .. "  house: " .. tostring(d.house) .. "  map: " .. tostring(d.map)
+            .. "  errors: " .. tostring(d.errors or 0))
     else
         toggle()
     end
@@ -1685,8 +1749,8 @@ local function init()
     for key, r in pairs(db.realms) do
         if type(r) ~= "table" or (num(r.lastScan) and now - r.lastScan > REALM_DAYS * 86400) then db.realms[key] = nil end
     end
-    realmKey = nil
-    currentRealmKey()
+    realmKey, house = nil, "home"
+    homeKey()
 end
 
 driver:SetScript("OnEvent", function(_, event, ...)
@@ -1699,6 +1763,18 @@ driver:SetScript("OnEvent", function(_, event, ...)
         scan.late = nil     -- les donnees de l HV partent avec la fenetre
         if needsAH() then abort(L.AH_ABORTED) end
         if bar then bar:Hide() end
+        -- recherches pas encore lues : dans la base de cet HV, puis retour a
+        -- celle de l HV de faction (un scan qui s enregistre encore garde la
+        -- sienne : scan.realm)
+        local ok, err = pcall(capture)
+        if not ok then geterrorhandler()(err) end
+        pending.browse = false
+        wipe(pending.items)
+        wipe(pending.commodities)
+        setHouse("home")
+    elseif event == "AUCTION_HOUSE_SHOW" then
+        setHouse((detectHouse()))
+        driver.acc = 1      -- barre a jour a la prochaine image
     elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
         if scan.state == "wait" or scan.state == "settle" then
             toSettle(numRows() or 0)
@@ -1708,7 +1784,7 @@ driver:SetScript("OnEvent", function(_, event, ...)
         elseif scan.state == "idle" and ahFrame() and lateOpen() then
             lateReply(numRows() or 0)
         end
-    elseif event == "AUCTION_HOUSE_SHOW" or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
+    elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
         or event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
         driver.acc = 1      -- barre a jour a la prochaine image
     else
