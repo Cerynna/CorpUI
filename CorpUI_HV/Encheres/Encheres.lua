@@ -366,12 +366,16 @@ local function homeKey()
     return realmKey
 end
 
--- cle de la base de l HV ouvert : "Royaume-Neutral" pour un HV neutre,
--- sinon (et HV ferme) celle de l HV de faction
-local function currentRealmKey()
+-- cle de la base d un HV : "home" (faction) ou "neutral" ("Royaume-Neutral")
+local function houseKey(which)
     local k = homeKey()
-    if house == "neutral" then return (realmName or k) .. "-Neutral" end
+    if which == "neutral" then return (realmName or k) .. "-Neutral" end
     return k
+end
+
+-- cle de la base de l HV ouvert (HV ferme : celle de l HV de faction)
+local function currentRealmKey()
+    return houseKey(house)
 end
 
 -- key : une autre base que celle de l HV ouvert (homeKey() : le delai
@@ -590,6 +594,16 @@ end
 -- dernier prix le plus bas), lad (echelle des prix, a lire seulement, ou
 -- nil). nil si inconnu ou argument secret. nocache : lecture sans garder
 -- l objet decode (parcours de toute la base).
+local function valuesOf(id, rec)
+    local days = (opts and opts.days) or 7
+    local m, mn = marketValue(rec)
+    local h, hn = histValue(rec, days)
+    local last = rec.hist[1]
+    return { id = id, min = rec.p, qty = rec.q, age = math.max(0, time() - rec.t), seen = rec.t,
+             market = m or h or rec.p, marketDays = mn, hist = h, histDays = hn,
+             cur = last and last.mv or rec.p, lad = rec.lad }
+end
+
 function ns.AHValues(item, nocache)
     local id = itemIDOf(item)
     local rec
@@ -604,13 +618,17 @@ function ns.AHValues(item, nocache)
         rec = id and record(id)
     end
     if not rec then return nil end
-    local days = (opts and opts.days) or 7
-    local m, mn = marketValue(rec)
-    local h, hn = histValue(rec, days)
-    local last = rec.hist[1]
-    return { id = id, min = rec.p, qty = rec.q, age = math.max(0, time() - rec.t), seen = rec.t,
-             market = m or h or rec.p, marketDays = mn, hist = h, histDays = hn,
-             cur = last and last.mv or rec.p, lad = rec.lad }
+    return valuesOf(id, rec)
+end
+
+-- memes valeurs, lues dans la base d un HV au choix ("home" ou "neutral"),
+-- quel que soit l HV ouvert (15/12 : page Ecarts entre HV) ; sans cache
+function ns.AHValuesIn(item, which)
+    local id = itemIDOf(item)
+    local r = id and db and db.realms[houseKey(which)]
+    local rec = type(r) == "table" and type(r.items) == "table" and decode(r.items[id]) or nil
+    if not rec then return nil end
+    return valuesOf(id, rec)
 end
 
 -- echelle des prix du dernier releve (copie) : { { prix unitaire, quantite } }
@@ -629,6 +647,14 @@ end
 function ns.AHNextItem(prev)
     local r = realm(false)
     if not r then return nil end
+    local ok, id = pcall(next, r.items, prev)
+    if ok then return id end
+end
+
+-- meme parcours dans la base d un HV au choix ("home" ou "neutral")
+function ns.AHNextItemIn(which, prev)
+    local r = db and db.realms[houseKey(which)]
+    if type(r) ~= "table" or type(r.items) ~= "table" then return nil end
     local ok, id = pcall(next, r.items, prev)
     if ok then return id end
 end
@@ -1025,6 +1051,7 @@ local function setHouse(h)
 end
 ns.AHHouse = function() return house end
 ns.AHHomeKey = homeKey
+ns.AHHouseKey = houseKey
 
 -- clic sur Scanner (clic materiel : ReplicateItems n est pas protegee)
 local function startScan()
@@ -1545,13 +1572,22 @@ local function vendorPrice(link)
 end
 ns.AHVendorPrice = vendorPrice
 
+-- nom de la faction du joueur, dans la langue du jeu
+local function factionName()
+    local f = str(call(UnitFactionGroup, "player"))
+    return (f == "Alliance" and str(_G.FACTION_ALLIANCE)) or (f == "Horde" and str(_G.FACTION_HORDE)) or f or "?"
+end
+
+-- nom d un HV : "HV neutre", "HV Alliance"
+function ns.AHHouseName(which)
+    if which == "neutral" then return L.AH_HOUSE_NEUTRAL end
+    return string.format(L.AH_HOUSE_FACTION, factionName())
+end
+
 -- l autre HV que celui de la base lue : cle de sa base, libelle de sa ligne
 local function otherHouse()
-    local k = homeKey()
-    if house ~= "neutral" then return (realmName or k) .. "-Neutral", L.AH_TIP_NEUTRAL end
-    local f = str(call(UnitFactionGroup, "player"))
-    local name = (f == "Alliance" and str(_G.FACTION_ALLIANCE)) or (f == "Horde" and str(_G.FACTION_HORDE)) or f or "?"
-    return k, string.format(L.AH_TIP_HOUSE, name)
+    if house ~= "neutral" then return houseKey("neutral"), L.AH_TIP_NEUTRAL end
+    return houseKey("home"), string.format(L.AH_TIP_HOUSE, factionName())
 end
 
 -- ligne de l autre HV : prix mini, valeur marche, age ; nil s il n a pas

@@ -34,6 +34,7 @@ Encheres\StringsPlein.lua
 Encheres\StringsAccueil.lua
 Encheres\StringsFil.lua
 Encheres\StringsDezGros.lua
+Encheres\StringsEcarts.lua
 Encheres\Encheres.lua
 Encheres\Widgets.lua
 Encheres\Panneau.lua
@@ -47,6 +48,7 @@ Encheres\Achats.lua
 Encheres\AffairesFab.lua
 Encheres\Affaires.lua
 Encheres\DezGros.lua
+Encheres\Ecarts.lua
 Encheres\Compta.lua
 Encheres\Releve.lua
 Encheres\Envoi.lua
